@@ -11,7 +11,10 @@ From CTree Require Import
 
 From CTree Require Eq.Main.Trans Eq.Main.SSim Eq.Main.SBisim.
 
+(* The Alt notations (α, β, ⩸) deliberately shadow the Main ones here. *)
+#[local] Set Warnings "-notation-overridden".
 From CTree Require Import Eq.Alt.Trans Eq.Alt.Epsilon Eq.Alt.SSim Eq.Alt.SBisim Eq.MainAltEquiv.TransEquiv Eq.MainAltEquiv.EpsilonEquiv.
+#[local] Set Warnings "notation-overridden".
 
 From RelationAlgebra Require Import
      monoid kat kat_tac prop rel srel comparisons rewriting normalisation.
