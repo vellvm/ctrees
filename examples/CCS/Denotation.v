@@ -745,6 +745,7 @@ Ltac inv_ccs_trans :=
   | h : hrel_of (trans _) (Active (bang _)) _ |- _ => trans_parabang_invT h
   | _ => idtac
   end.
+Create HintDb ccs.
 Hint Resolve trans_prefix trans_new trans_plusL trans_plusR trans_paraSynch trans_paraL trans_paraR
              trans_parabangL trans_parabangR trans_parabangSL trans_parabangSR
   : ccs.
