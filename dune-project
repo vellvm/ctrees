@@ -21,7 +21,7 @@
   (rocq-coinduction (>= 1.21))
   (rocq-relation-algebra (>= 1.8.0))
   (rocq-equations (>= 1.3.1))
-  (rocq-itree))
+  rocq-itree)
  (tags (
    "category:CS/Semantics and Compilation/Semantics"
    "category:CS/Concurrency/Theory of concurrent systems"
