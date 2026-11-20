@@ -26,7 +26,7 @@ homepage: "https://github.com/vellvm/ctrees"
 bug-reports: "https://github.com/vellvm/ctrees/issues"
 depends: [
   "dune" {>= "3.25"}
-  "rocq-core" {>= "9.0"}
+  "rocq-core" {>= "9.2"}
   "rocq-stdlib" {>= "9.0"}
   "coq-ext-lib" {>= "0.11.3"}
   "rocq-coinduction" {>= "1.21"}
