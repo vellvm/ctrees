@@ -672,26 +672,31 @@ Inverting equalities between labels
      enforced by typing rather than proved. *)
 
   Lemma val_eq_inv : forall (x y : X), @val E X x = val y -> x = y.
+  Proof.
     clear B. intros * EQ.
     now inversion EQ.
   Qed.
 
   Lemma ask_invT : forall E Y Z e1 e2, @ask E X Y e1 = @ask E X Z e2 -> Y = Z.
+  Proof.
     intros * EQ.
     now dependent induction EQ.
   Qed.
 
   Lemma ask_inv : forall E Y e1 e2, @ask E X Y e1 = @ask E X Y e2 -> e1 = e2.
+  Proof.
     intros * EQ.
     now dependent induction EQ.
   Qed.
 
   Lemma rcv_invT : forall E Y Z e1 e2 v1 v2, @rcv E X Y e1 v1 = @rcv E X Z e2 v2 -> Y = Z.
+  Proof.
     intros * EQ.
     now dependent induction EQ.
   Qed.
 
   Lemma rcv_inv : forall E Y e1 e2 v1 v2, @rcv E X Y e1 v1 = @rcv E X Y e2 v2 -> e1 = e2 /\ v1 = v2.
+  Proof.
     intros * EQ.
     now dependent induction EQ.
   Qed.

@@ -162,6 +162,7 @@ Section Vectors.
 
   Definition remove_vec_helper n n' (v : vec n) (i : fin n) (H : n = S n')
     : vec n'.
+  Proof.
     subst. apply remove_vec; eauto.
   Defined.
 
@@ -303,6 +304,7 @@ Section Vectors.
       p' : (fin (S n) -> fin (S n)) &
              p' F1 = F1 /\ forall i, p' (FS i) = FS (p i)
     }.
+  Proof.
     eexists. Unshelve.
     2: {
       intro i.

@@ -55,6 +55,7 @@ Section Example.
 
   Fact ex1: forall P Q,
     step None (ex P Q) ((P ∥ Q) ∖ a).
+  Proof.
     intros.
     apply SRes; auto.
     eapply SPar.
@@ -65,6 +66,7 @@ Section Example.
 
   Fact ex2: forall P Q,
       step (Some (↑b)) (ex P Q) ((0 ∥ ↓a · Q) ∖ a).
+  Proof.
     intros.
     apply SRes; auto.
     eapply SParL.
@@ -82,6 +84,7 @@ Section Example.
       step α (ex P Q) R ->
     (α = None /\ R = ((P ∥ Q) ∖ a)) \/
     (α = Some (↑b) /\ R = ((0 ∥ ↓a · Q) ∖ a)).
+  Proof.
     intros.
     repeat inv_step; cbn in *; try (easy || eauto).
   Qed.
