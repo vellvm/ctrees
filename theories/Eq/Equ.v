@@ -1152,7 +1152,7 @@ Proof.
   apply bind_br.
 Qed.
 
-Notation "▷ e" := (subevent _ e) (at level 0, only printing).
+Notation "▷ e" := (subevent _ e) (at level 1, e at level 0, only printing).
 
 (*|
 Convenience: all child-less invisible brs can be proved [equ], no need to work w.r.t. a bisim
