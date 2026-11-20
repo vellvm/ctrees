@@ -1,6 +1,6 @@
 Require Extraction.
 Require ExtrOcamlBasic.
-Require ExtrOcamlIntConv.
+From Stdlib Require ExtrOcamlIntConv.
 Unset Universe Checking.
 Require ImpBrEx.ImpBrEx.
 
