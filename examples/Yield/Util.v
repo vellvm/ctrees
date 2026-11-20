@@ -8,6 +8,8 @@ From Stdlib Require Import
      Init.Specif
      Fin.
 
+(* Stdlib.Program's "!" and RelationAlgebra's "! x" notations clash. *)
+#[local] Set Warnings "-notation-incompatible-prefix".
 From RelationAlgebra Require Import
      monoid
      kat
@@ -18,6 +20,7 @@ From RelationAlgebra Require Import
      comparisons
      rewriting
      normalisation.
+#[local] Set Warnings "notation-incompatible-prefix".
 
 From Equations Require Import Equations.
 

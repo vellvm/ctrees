@@ -12,6 +12,8 @@ From Stdlib Require Export
      Strings.String.
 From Stdlib Require Import RelationClasses Program.
 
+(* Stdlib.Program's "!" and RelationAlgebra's "! x" notations clash. *)
+#[local] Set Warnings "-notation-incompatible-prefix".
 From RelationAlgebra Require Import
      monoid
      kat
@@ -22,6 +24,7 @@ From RelationAlgebra Require Import
      comparisons
      rewriting
      normalisation.
+#[local] Set Warnings "notation-incompatible-prefix".
 
 From CTreeCCS Require Import
      Syntax.

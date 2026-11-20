@@ -24,11 +24,11 @@ Definition embed {E C} : itree (C +' E) ~> ctree E (B01 +' C) :=
   fun _ t => internalize (embed' t).
 
 Notation "t '-' l '→' u" := (trans l t u)
-                              (at level 50, only printing,
+                              (at level 50, left associativity, only printing,
                                 format "t  '-' l '→'  u").
 
 Notation "t '-' l '→' u" := (transR l t u)
-                              (at level 50, only printing,
+                              (at level 50, left associativity, only printing,
                                 format "t  '-' l '→'  u").
 
 #[local] Abbreviation iobserve  := observe.
