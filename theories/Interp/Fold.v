@@ -159,7 +159,7 @@ Abbreviation translate_ h t :=
    | StuckF => Stuck
    | StepF t => Step (translate h t)
    | GuardF t => Guard (translate h t)
-   | VisF e k => Vis (h _ e) (fun x => translate h (k x))
+   | VisF e k => Vis (h%function _ e) (fun x => translate h (k x))
    | BrF c k => Br c (fun x => translate h (k x))
    end).
 (** Unfold lemma. *)
