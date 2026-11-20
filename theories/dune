@@ -3,4 +3,5 @@
 (rocq.theory
  (name CTree)
  (package rocq-ctree)
- (theories Stdlib Coinduction RelationAlgebra ExtLib ITree))
+ (theories Stdlib Coinduction RelationAlgebra ExtLib ITree)
+ (flags (:standard -w -warn-library-file-stdlib-vector)))

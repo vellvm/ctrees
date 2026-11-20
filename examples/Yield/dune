@@ -1,4 +1,4 @@
 (rocq.theory
  (name CTreeYield)
  (theories CTree Stdlib Coinduction RelationAlgebra ExtLib ITree Equations)
-)
+ (flags (:standard -w -warn-library-file-stdlib-vector)))
