@@ -72,7 +72,7 @@ Variant MemE : Type -> Type :=
 
 Section Semantics.
 
-  Notation computation := (ctree MemE B2).
+  Abbreviation computation := (ctree MemE B2).
 
   Fixpoint denote_expr (e : expr) : computation value :=
     match e with

@@ -39,7 +39,7 @@ From CTreeYield Require Import
 Import ListNotations.
 Import CTreeNotations.
 
-#[local] Notation S := Datatypes.S (only parsing).
+#[local] Abbreviation S := Datatypes.S (only parsing).
 
 
 (** Events used to model yields and forks in our language.

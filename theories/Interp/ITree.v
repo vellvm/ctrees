@@ -31,16 +31,16 @@ Notation "t '-' l '→' u" := (transR l t u)
                               (at level 50, only printing,
                                 format "t  '-' l '→'  u").
 
-#[local] Notation iobserve  := observe.
-#[local] Notation _iobserve := _observe.
-#[local] Notation cobserve  := CTreeDefinitions.observe.
-#[local] Notation _cobserve := CTreeDefinitions._observe.
-#[local] Notation iRet x    := (Ret x).
-#[local] Notation iVis e k  := (Vis e k).
-#[local] Notation iTau t    := (Tau t).
-#[local] Notation cRet x    := (CTreeDefinitions.Ret x).
-#[local] Notation cGuard t   := (CTreeDefinitions.Guard t).
-#[local] Notation cVis e k  := (CTreeDefinitions.Vis e k).
+#[local] Abbreviation iobserve  := observe.
+#[local] Abbreviation _iobserve := _observe.
+#[local] Abbreviation cobserve  := CTreeDefinitions.observe.
+#[local] Abbreviation _cobserve := CTreeDefinitions._observe.
+#[local] Abbreviation iRet x    := (Ret x).
+#[local] Abbreviation iVis e k  := (Vis e k).
+#[local] Abbreviation iTau t    := (Tau t).
+#[local] Abbreviation cRet x    := (CTreeDefinitions.Ret x).
+#[local] Abbreviation cGuard t   := (CTreeDefinitions.Guard t).
+#[local] Abbreviation cVis e k  := (CTreeDefinitions.Vis e k).
 
 (** Unfolding of [interp]. *)
 Definition _interp {E F C R} (f : E ~> ctree F C) (ot : itreeF E R _)
@@ -114,7 +114,7 @@ From Stdlib Require Import Datatypes.
 
  *)
 
-Notation embed_ t :=
+Abbreviation embed_ t :=
   match iobserve t with
   | RetF r => CTreeDefinitions.Ret r
   | TauF t => cGuard (embed t)

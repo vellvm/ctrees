@@ -267,7 +267,7 @@ Section Denote1.
     apply schedule_order'; try solve [apply denote_imp_bounded]; reflexivity.
   Qed.
 
-  Notation br1 t := (br (branchn 1) (fun _ => t)).
+  Abbreviation br1 t := (br (branchn 1) (fun _ => t)).
 
   Lemma fork_skip_equ s :
     interp_concurrency (Fork s Skip)

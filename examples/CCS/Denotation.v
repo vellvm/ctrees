@@ -50,8 +50,8 @@ unary visible br nodes.
 Variant ActionE : Type -> Type :=
   | Act (a : action) : ActionE unit.
 
-Notation ccsE := ActionE.
-Notation ccsC := (B2 +' B3 +' B4).
+Abbreviation ccsE := ActionE.
+Abbreviation ccsC := (B2 +' B3 +' B4).
 
 Definition ccsT' T := ctree' ccsE ccsC T.
 Definition ccsT := ctree ccsE ccsC.
@@ -355,7 +355,7 @@ Proof.
   now apply trans_br22.
 Qed.
 
-Notation para_ p q :=
+Abbreviation para_ p q :=
   (br3
      (rp <- head p;;
       match rp with
@@ -509,7 +509,7 @@ Ltac trans_para_invT H :=
         [(?q' & ?TRq & ?EQ) |
           (?a & ?b & ?kp & ?kq & ?TRp & ?TRq & ?Op & ? & ?EQ) ]]; subst.
 
-Notation parabang_ p q :=
+Abbreviation parabang_ p q :=
   (br4
 
      (* Communication by p *)

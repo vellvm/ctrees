@@ -70,7 +70,7 @@ Relation relaxing [equ] to become insensible to:
 Section WeakBisim.
 
   Context {E C : Type -> Type} {X : Type}.
-  Notation S := (Main.Trans.S E C X).
+  Abbreviation S := (Main.Trans.S E C X).
 
   (*|
   The function defining weak simulations: [trans] plays must be answered
@@ -186,9 +186,9 @@ Ltac ewplayR := twplayR etrans.
 Section wbisim_theory.
 
   Context {E C : Type -> Type} {X : Type}.
-  Notation ws := (@ws E C X).
-  Notation wb := (@wb E C X).
-  Notation wbisim  := (@wbisim E C X).
+  Abbreviation ws := (@ws E C X).
+  Abbreviation wb := (@wb E C X).
+  Abbreviation wbisim  := (@wbisim E C X).
 
 (*|
 Elementary properties of [wbisim]

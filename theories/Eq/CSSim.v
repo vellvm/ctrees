@@ -175,8 +175,8 @@ Section cssim_homogenous_theory.
   Context {E B : Type -> Type} {X : Type}
     {L: lrel E E X X}.
 
-  Notation css   := (@css E E B B X X).
-  Notation cssim := (@cssim E E B B X X).
+  Abbreviation css   := (@css E E B B X X).
+  Abbreviation cssim := (@cssim E E B B X X).
 
 (*|
     Various results on reflexivity and transitivity.
@@ -232,8 +232,8 @@ Section cssim_heterogenous_theory.
   Arguments label: clear implicits.
   Context {E F C D: Type -> Type} {X Y: Type}.
 
-  Notation css := (@css E F C D X Y).
-  Notation cssim  := (@cssim E F C D X Y).
+  Abbreviation css := (@css E F C D X Y).
+  Abbreviation cssim  := (@cssim E F C D X Y).
 
   Lemma cssim_mono :
     Proper (sub_lrel ==> leq) cssim.
@@ -1372,8 +1372,8 @@ Section SBisim_vs_CSSim.
     Context {E F C D : Type -> Type} {X Y : Type}
       {L : lrel E F X Y}.
 
-    Notation css   := (@css   E F C D X Y).
-    Notation cssim := (@cssim E F C D X Y).
+    Abbreviation css   := (@css   E F C D X Y).
+    Abbreviation cssim := (@cssim E F C D X Y).
 
     Tactic Notation "dec3" ident(h) "as"
       simple_intropattern(a) simple_intropattern(b) simple_intropattern(c)

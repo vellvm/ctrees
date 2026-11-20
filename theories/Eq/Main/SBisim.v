@@ -92,7 +92,7 @@ Definition sbisimT {E F C D X Y} (L : lrel E F X Y) (t : ctree E C X) (u : ctree
 
 Module SBisimNotations.
 
-  Notation sbisimeq := (sbisim Leq).
+  Abbreviation sbisimeq := (sbisim Leq).
   Infix "≃" := (sbisimT Leq) (at level 70).
   Notation "t (≃ [ Q ] ) u" := (sbisimT (Lvrel Q) t u) (at level 79).
   Notation "t (≃ L ) u" := (sbisimT L t u) (at level 79).
@@ -241,8 +241,8 @@ Section sbisim_homogenous_theory.
   Context {E B : Type -> Type} {X : Type}
           {L : lrel E E X X}.
 
-  Notation sb    := (@sb    E E B B X X).
-  Notation sbisim := (@sbisim E E B B X X).
+  Abbreviation sb    := (@sb    E E B B X X).
+  Abbreviation sbisim := (@sbisim E E B B X X).
 
   #[global] Instance reflexive_sb {R}
     (LR : Reflexive L) (RR : Reflexive R) : Reflexive (sb L R).
@@ -317,8 +317,8 @@ Section sbisim_heterogenous_theory.
   Arguments label : clear implicits.
   Context {E F C D : Type -> Type} {X Y : Type}.
 
-  Notation sb     := (@sb     E F C D X Y).
-  Notation sbisim := (@sbisim E F C D X Y).
+  Abbreviation sb     := (@sb     E F C D X Y).
+  Abbreviation sbisim := (@sbisim E F C D X Y).
 
   Lemma sbisim_mono : Proper (sub_lrel ==> leq) sbisim.
   Proof. 
@@ -1566,8 +1566,8 @@ Section SBisim_vs_SSim.
     Context {E F C D : Type -> Type} {X Y : Type}
       {L : lrel E F X Y}.
 
-    Notation ss    := (@ss    E F C D X Y).
-    Notation ssim  := (@ssim  E F C D X Y).
+    Abbreviation ss    := (@ss    E F C D X Y).
+    Abbreviation ssim  := (@ssim  E F C D X Y).
 
     #[global] Instance sbisim_ss_chain_goal {c : Chain (ss L)} :
       Proper (sbisimeq ==> sbisimeq ==> flip impl) `c.

@@ -174,7 +174,7 @@ Section ssim_homogenous_theory.
   Context {E B: Type -> Type} {X: Type}
           {L: lrel E E X X}.
 
-  Notation ss := (@ss E E B B X X).
+  Abbreviation ss := (@ss E E B B X X).
 
   #[global] Instance reflexive_ss {R}
     (LR: Reflexive L)
@@ -218,8 +218,8 @@ Section ssim_heterogenous_theory.
   Arguments label: clear implicits.
   Context {E F C D: Type -> Type} {X Y: Type}.
 
-  Notation ss := (@ss E F C D X Y).
-  Notation ssim  := (@ssim E F C D X Y).
+  Abbreviation ss := (@ss E F C D X Y).
+  Abbreviation ssim  := (@ssim E F C D X Y).
 
   Lemma ssim_mono :
     Proper (sub_lrel ==> leq) ssim.

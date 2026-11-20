@@ -312,8 +312,8 @@ Section sbisim'_homogenous_theory.
   Context {E B: Type -> Type} {X: Type}
           {L: lrel E E X X}.
 
-  Notation sb' := (@sb' E E B B).
-  Notation sbisim' := (@sbisim' E E B B X X).
+  Abbreviation sb' := (@sb' E E B B).
+  Abbreviation sbisim' := (@sbisim' E E B B X X).
 
   #[global] Instance refl_sb' {LR: ReflexiveL L} {C: Chain sb'}
     : forall side, Reflexive (`C side X X L).
@@ -405,8 +405,8 @@ Section sbisim'_heterogenous_theory.
   Context {E F C D: Type -> Type} {X Y: Type}
           {L: lrel E F X Y}.
 
-  Notation sb' := (@sb' E F C D).
-  Notation sbisim'  := (@sbisim' E F C D X Y).
+  Abbreviation sb' := (@sb' E F C D).
+  Abbreviation sbisim'  := (@sbisim' E F C D X Y).
 
   #[global] Instance Seq_sb'_goal {RR} :
     forall b, Proper (Seq ==> Seq ==> flip impl) (sb' RR b X Y L).
@@ -474,10 +474,10 @@ Qed.
   [R true] and [flip (R false)]; the following instances discharge
   those side-conditions from a single Properness assumption on [R].
 |*)
-Notation sb'R E F C D :=
+Abbreviation sb'R E F C D :=
   (bool -> forall X Y : Type, lrel E F X Y -> rel (@S E C X) (@S F D Y)).
 
-Notation sb'Proper R :=
+Abbreviation sb'Proper R :=
   (forall X Y (L : lrel _ _ X Y),
       Proper (eq ==> Seq ==> Seq ==> impl) (fun b => R b X Y L)).
 

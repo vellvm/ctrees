@@ -57,7 +57,7 @@ Definition head {E F B C X} `{HasB: B -< C} : ctree E B X -> ctree F C (@haction
     | BrF c k         => br c (fun x => head (k x))
     end.
 
-Notation head_ t :=
+Abbreviation head_ t :=
   match observe t with
     | RetF x          => Ret (ARet x)
     | StuckF          => Stuck

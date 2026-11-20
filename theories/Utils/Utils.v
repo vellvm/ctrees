@@ -6,7 +6,7 @@ From Coinduction Require Import all.
 From ITree Require Import Basics.Basics.
 From CTree Require Export coinduction_addon.
        
-Notation fin := Fin.t.
+Abbreviation fin := Fin.t.
 
 Polymorphic Class MonadTrigger (E : Type -> Type) (M : Type -> Type) : Type :=
   mtrigger : forall {X}, E X -> M X.
@@ -20,8 +20,8 @@ Polymorphic Class MonadStep (M : Type -> Type) : Type :=
 Polymorphic Class MonadStuck (M : Type -> Type) : Type :=
   mstuck : forall X, M X.
 
-Notation rel X Y := (X -> Y -> Prop).
-Notation rel1 E F := (forall X Y, E X -> F Y -> Prop).
+Abbreviation rel X Y := (X -> Y -> Prop).
+Abbreviation rel1 E F := (forall X Y, E X -> F Y -> Prop).
 
 Ltac invert :=
   match goal with

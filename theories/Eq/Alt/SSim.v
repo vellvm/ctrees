@@ -251,8 +251,8 @@ Section ssim'_homogenous_theory.
 
     (** Theory of chains of ss' *)
 
-  Notation ss' := (@ss' E E C C).
-  Notation ssim' := (@ssim' E E C C X X).
+  Abbreviation ss' := (@ss' E E C C).
+  Abbreviation ssim' := (@ssim' E E C C X X).
 
   #[global] Instance Reflexive_ss'_gen `{Reflexive _ (R L)} `{Reflexive _ (Reps L)} {LR: ReflexiveL L}:
     Reflexive (@ss'_gen E E C C R Reps X X L).

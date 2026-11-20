@@ -98,7 +98,7 @@ Program Definition s: mon (term -> term -> Prop) :=
 Next Obligation. cbv. firstorder. Qed.
 
 (** the symmetrised version, defining (strong) bisimulations and bisimilarity *)
-Notation b := (cap s (comp converse (comp s converse))).
+Abbreviation b := (cap s (comp converse (comp s converse))).
 
 Definition bisim := (gfp b: hrel _ _).
 (* Notation "p ~ q" := (gfp b p q) (at level 70). *)

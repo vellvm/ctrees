@@ -33,8 +33,8 @@ Section ObsTrans.
 
   Context {E B : Type -> Type} {R : Type}.
 
-  Notation S' := (ctree' E B R).
-  Notation S  := (ctree  E B R).
+  Abbreviation S' := (ctree' E B R).
+  Abbreviation S  := (ctree  E B R).
 
   Variant olabel : Type :=
     | oτ
@@ -155,7 +155,7 @@ Section Bridge.
 
   Context {E B : Type -> Type} {R : Type}.
 
-  Notation S := (ctree E B R).
+  Abbreviation S := (ctree E B R).
 
   Lemma otrans_trans_ : forall l (T U : ctree' E B R),
       otrans_ l T U ->

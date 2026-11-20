@@ -101,8 +101,8 @@ Arguments Passive {E B R X} e k.
 Section Trans.
 
   Context {E B : Type -> Type} {R : Type}.
-  Notation S   := (S E B R).
-  Notation Seq := (@Seq E B R).
+  Abbreviation S   := (S E B R).
+  Abbreviation Seq := (@Seq E B R).
   
   Definition SS : EqType :=
     {| type_of := S ; Eq := Seq |}.
@@ -2480,7 +2480,7 @@ Ltac simpL :=
 
 (* End Coproduct. *)
 
-#[global] Notation htrans l u v := (hrel_of (trans l) u v) (only parsing).
+#[global] Abbreviation htrans l u v := (hrel_of (trans l) u v) (only parsing).
 
 (*|
 [refine_transition H]: given a transition whose concrete label is known,
