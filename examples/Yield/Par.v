@@ -572,7 +572,7 @@ Section parallel.
       rewrite <- Heqc. cbn. apply trans_guard.
       rewrite <- (replace_vec_twice _ v i t (k ())).
       eapply IHvisible_; [| reflexivity]. now rewrite replace_vec_eq.
-    - invert.
+    - repeat match goal with h : existT _ _ _ = existT _ _ _ |- _ => apply inj_pair2 in h; subst end.
       rewrite rewrite_schedule at 1. simp schedule_match.
       rewrite <- Heqc. cbn. apply trans_guard.
       rewrite rewrite_schedule at 1. simp schedule_match.
@@ -602,7 +602,7 @@ Section parallel.
       rewrite <- Heqc. cbn. apply trans_guard.
       rewrite <- (replace_vec_twice _ v i t (k false)).
       eapply IHvisible_; [| reflexivity]. now rewrite replace_vec_eq.
-    - invert.
+    - repeat match goal with h : existT _ _ _ = existT _ _ _ |- _ => apply inj_pair2 in h; subst end.
       rewrite rewrite_schedule at 1. simp schedule_match.
       rewrite <- Heqc. cbn.
       assert (SQ : (Main.Trans.Passive (inr1 (inl1 Spawn)) (fun _ : unit => schedule (S (S n)) (cons_vec (k true) (replace_vec v i (k false))) (Some (FS i))))
@@ -631,7 +631,7 @@ Section parallel.
                    (fun x => schedule (S n) (replace_vec (replace_vec v i t) i (k x)) (Some i)))
         by (apply functional_extensionality; intros; now rewrite replace_vec_twice).
       rewrite Hf. eapply IHvisible_; [| reflexivity]. now rewrite replace_vec_eq.
-    - invert.
+    - repeat match goal with h : existT _ _ _ = existT _ _ _ |- _ => apply inj_pair2 in h; subst end.
       rewrite rewrite_schedule at 1. simp schedule_match.
       rewrite <- Heqc. cbn.
       assert (SQ : (Main.Trans.Passive (inr1 (inr1 s)) (fun x : X => schedule (S n) (replace_vec v i (k x)) (Some i)))

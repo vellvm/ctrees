@@ -849,14 +849,12 @@ Proof.
   - intros t' l Hne TR.
     rewrite SQ in TR.
     eapply trans_alt_guard_inv in TR as (-> & _); easy.
-    Unshelve. exact E. exact F. all: auto.
   - intros t' TR.
     rewrite SQ in TR.
     eapply trans_alt_guard_inv in TR as (_ & EQ).
     exists u; split.
     + apply trans_star_self.
     + rewrite EQ; apply CH.
-    Unshelve. exact E. exact F. all: auto.
 Qed.
 
 Section Sbind. 

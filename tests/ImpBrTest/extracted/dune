@@ -2,72 +2,72 @@
   (name extracted)
   (wrapped false)
   )
-(coq.extraction
+(rocq.extraction
   (prelude Extract)
-  (theories CTree CTreeImp ImpBrEx)
-  (extracted_modules
-    Applicative
-    Ascii
-    Basics0
-    Basics
-    BinNat
-    BinNums
-    BinPos
-    Bool
-    Byte
-    CategoryOps
-    Char0
-    Consider
-    CTreeDefinitions
-    Datatypes
-    DecidableClass
-    Decimal
-    EitherMonad
-    Extras
-    ExtrOcamlIntConv
-    Fin
-    Fold
-    FoldStateT
-    FMapAList
-    Function
-    Functor
-    Hexadecimal
-    ImpBr
-    ImpBrEx
-    Index
-    Interp
-    ITreeDefinition
-    List0
-    ListDef
-    Logic
-    MapDefault
-    Maps
-    MonadExc
-    MonadFix
-    Monad
-    MonadPlus
-    MonadReader
-    MonadState
-    MonadTrans
-    MonadWriter
-    MonadZero
-    Monoid
-    Nat
-    Number
-    OptionMonad
-    PeanoNat
-    PosDef
-    ReaderMonad
-    Reducible
-    RelDec
-    Specif
-    State
-    StateMonad
-    String0
-    String1
-    Subevent
-    Sum
-    Utils
-    Wf0
-    Wf
+  (theories CTree CTreeImp ImpBrEx Stdlib Coinduction RelationAlgebra ExtLib ITree)
+  (extracted_files
+    Applicative.ml Applicative.mli
+    Ascii.ml Ascii.mli
+    Basics0.ml Basics0.mli
+    Basics.ml Basics.mli
+    BinNat.ml BinNat.mli
+    BinNums.ml BinNums.mli
+    BinPos.ml BinPos.mli
+    Bool.ml Bool.mli
+    Byte.ml Byte.mli
+    CategoryOps.ml CategoryOps.mli
+    Char0.ml Char0.mli
+    Consider.ml Consider.mli
+    CTreeDefinitions.ml CTreeDefinitions.mli
+    Datatypes.ml Datatypes.mli
+    DecidableClass.ml DecidableClass.mli
+    Decimal.ml Decimal.mli
+    EitherMonad.ml EitherMonad.mli
+    Extras.ml Extras.mli
+    ExtrOcamlIntConv.ml ExtrOcamlIntConv.mli
+    Fin.ml Fin.mli
+    Fold.ml Fold.mli
+    FoldStateT.ml FoldStateT.mli
+    FMapAList.ml FMapAList.mli
+    Function.ml Function.mli
+    Functor.ml Functor.mli
+    Hexadecimal.ml Hexadecimal.mli
+    ImpBr.ml ImpBr.mli
+    ImpBrEx.ml ImpBrEx.mli
+    Index.ml Index.mli
+    Interp.ml Interp.mli
+    ITreeDefinition.ml ITreeDefinition.mli
+    List0.ml List0.mli
+    ListDef.ml ListDef.mli
+    Logic.ml Logic.mli
+    MapDefault.ml MapDefault.mli
+    Maps.ml Maps.mli
+    MonadExc.ml MonadExc.mli
+    MonadFix.ml MonadFix.mli
+    Monad.ml Monad.mli
+    MonadPlus.ml MonadPlus.mli
+    MonadReader.ml MonadReader.mli
+    MonadState.ml MonadState.mli
+    MonadTrans.ml MonadTrans.mli
+    MonadWriter.ml MonadWriter.mli
+    MonadZero.ml MonadZero.mli
+    Monoid.ml Monoid.mli
+    Nat.ml Nat.mli
+    Number.ml Number.mli
+    OptionMonad.ml OptionMonad.mli
+    PeanoNat.ml PeanoNat.mli
+    PosDef.ml PosDef.mli
+    ReaderMonad.ml ReaderMonad.mli
+    Reducible.ml Reducible.mli
+    RelDec.ml RelDec.mli
+    Specif.ml Specif.mli
+    State.ml State.mli
+    StateMonad.ml StateMonad.mli
+    String0.ml String0.mli
+    String1.ml String1.mli
+    Subevent.ml Subevent.mli
+    Sum.ml Sum.mli
+    Utils.ml Utils.mli
+    Wf0.ml Wf0.mli
+    Wf.ml Wf.mli
 ))

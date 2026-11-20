@@ -1475,8 +1475,8 @@ Proof.
   dependent induction TR; cbn in *.
   - rewrite H, bind_br.
     apply trans_br with x.
-    specialize (IHTR t' k u eq_refl eq_refl eq_refl).
-    now rewrite H0 in IHTR.
+    rewrite <- H0.
+    apply IHTR; auto.
   - rewrite H, bind_guard.
     apply trans_guard.
     apply IHTR; auto.
@@ -1492,8 +1492,8 @@ Proof.
   dependent induction TR; cbn in *.
   - rewrite H, bind_br.
     apply trans_br with x.
-    specialize (IHTR Z t' k e g eq_refl eq_refl eq_refl).
-    now rewrite H0 in IHTR.
+    rewrite <- H0.
+    apply IHTR; auto.
   - rewrite H, bind_guard.
     apply trans_guard.
     apply IHTR; auto.

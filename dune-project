@@ -1,5 +1,5 @@
-(lang dune 3.8)
-(using coq 0.7)
+(lang dune 3.25)
+(using rocq 0.14)
 (name rocq-ctree)
 
 (license "MIT")
@@ -21,7 +21,7 @@
   (rocq-coinduction (>= 1.21))
   (rocq-relation-algebra (>= 1.8.0))
   (rocq-equations (>= 1.3.1))
-  (coq-itree (>= 5.0)))
+  (rocq-itree))
  (tags (
    "category:CS/Semantics and Compilation/Semantics"
    "category:CS/Concurrency/Theory of concurrent systems"
