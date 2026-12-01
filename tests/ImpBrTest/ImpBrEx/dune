@@ -1,4 +1,4 @@
 (rocq.theory
  (name ImpBrEx)
- (theories CTree CTreeImp Stdlib Coinduction RelationAlgebra ExtLib ITree)
+ (theories CTree CTreeImp Stdlib elpi elpi_elpi Coinduction RelationAlgebra ExtLib ITree)
  )
