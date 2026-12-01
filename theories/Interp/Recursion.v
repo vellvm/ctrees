@@ -11,10 +11,7 @@ Import ITree.Basics.Basics.Monads.
 From CTree Require Import
   CTree
   Eq
-  Eq.Epsilon
   Eq.IterFacts
-  Eq.SSimAlt
-  Misc.Pure
   Fold.
 
 Import CTreeNotations.

@@ -13,12 +13,12 @@ Unset Universe Checking.
 From CTree Require Import
   CTreeDefinitions
   Eq
-  Eq.Epsilon
-  Eq.SSimAlt
-  Eq.SBisimAlt
+  Eq.IterFacts
+  Eq.Alt.SBisim
+  Eq.MainAltEquiv.TransEquiv
+  Eq.MainAltEquiv.SBisimEquiv
   Interp.Fold
   Interp.FoldCTree
-  Misc.Pure
   Recursion.
 
 
@@ -164,13 +164,13 @@ Proof.
   destruct a; cbn.
   rewrite bind_ret_r.  apply ssim_guard_l. reflexivity.
   unfold CTree.trigger.
-  apply ssim_vis_id.
-  intros. split; auto.
+  apply ssim_vis_id; [constructor |].
+  intros. split; [| constructor].
   apply ssim_guard_l. rewrite unfold_interp_mrec. cbn.  reflexivity.
 Qed.
 
 Lemma interp_mrec_guard {T} (c : ctree _ _ T) :
-  Guard (interp_mrec ctx c) ~ interp_mrec ctx (Guard c).
+  Guard (interp_mrec ctx c) ≃ interp_mrec ctx (Guard c).
 Proof.
   rewrite (unfold_interp_mrec _ (Guard c)).
   unfold _interp_mrec, fold.
@@ -181,13 +181,14 @@ Qed.
 
 
 Theorem interp_mrec_as_interp {T} (c : ctree _ _ T) :
-  interp_mrec ctx c ~ interp (mrecursive ctx) c.
+  interp_mrec ctx c ≃ interp (mrecursive ctx) c.
 Proof.
-  rewrite <- (sb_guard (interp (mrecursive ctx) c)).
+  rewrite <- (sbisim_guard (interp (mrecursive ctx) c)).
   apply sbisim_sbisim'.
   red.
   revert_until T.
   coinduction R CIH. intros.
+  cbn [o2n_S].
   rewrite unfold_interp_mrec. unfold _interp_mrec, fold.
   unfold interp, fold. 
   setoid_rewrite unfold_iter.
@@ -203,7 +204,7 @@ Proof.
     unfold fmap, Functor_ctree.  rewrite bind_map.
     apply step_sb'_guard_r.
     rewrite bind_step. rewrite bind_ret_l.
-    apply step_sb'_step; auto.
+    apply step_sb'_step; [constructor |].
     intros side'.
     apply step_sb'_guard_l'.
     intros. 
@@ -217,7 +218,7 @@ Proof.
       rewrite bind_map.
       apply step_sb'_guard.
       rewrite interp_mrec_bind.
-      apply st'_clo_bind_eq. reflexivity.
+      apply (sb'_clo_bind_lift_eq (R := R)); [reflexivity |].
       intros.
       apply CIH.
     + unfold mrecursive, case_, Case_sum1, case_sum1.
@@ -227,8 +228,11 @@ Proof.
       rewrite bind_vis.
       setoid_rewrite bind_ret_l.
       apply step_sb'_guard_r.
-      apply step_sb'_vis_id. intros. split; auto.
-      intros.
+      apply step_sb'_vis_id; [| repeat constructor].
+      intros side'.
+      apply (b_chain R).
+      apply step_sb'_passive_id; [| repeat constructor].
+      intros side'' x.
       apply step_sb'_guard_l'.
       intros.
       apply CIH.
@@ -251,7 +255,7 @@ Qed.
     
 
 Theorem mrec_as_interp {T} (d : D T) :
-  mrec ctx d ~ interp (mrecursive ctx) (ctx _ d).
+  mrec ctx d ≃ interp (mrecursive ctx) (ctx _ d).
 Proof.
   apply interp_mrec_as_interp.
 Qed.
@@ -261,27 +265,27 @@ Qed.
  - where should this live?
 
 Lemma interp_trigger {E' D' F' C U} `{C -< D'} (h : E' ~> ctree F' D')  (e: E' U) :
-  interp h (CTree.trigger e) ~ Guard (h _ e).
+  interp h (CTree.trigger e) ≃ Guard (h _ e).
  *)
 
 Lemma interp_trigger {E' F' B' U} (h : E' ~> ctree F' B')  (e: E' U) :
-  interp h (@CTree.trigger _ B' _ e) ~ Guard (h _ e).
+  interp h (@CTree.trigger _ B' _ e) ≃ Guard (h _ e).
 Proof.
   unfold CTree.trigger.
   rewrite interp_vis.
   setoid_rewrite interp_ret.
-  setoid_rewrite sb_guard.
+  setoid_rewrite sbisim_guard.
   rewrite bind_ret_r.
   reflexivity.
 Qed.
 
 Lemma interp_mrecursive {T} (d : D T) :
-  interp (mrecursive ctx) (@trigger_inl1 D E B _ d) ~ mrec ctx d.
+  interp (mrecursive ctx) (@trigger_inl1 D E B _ d) ≃ mrec ctx d.
 Proof.
   unfold mrecursive. unfold trigger_inl1.
   rewrite interp_trigger.
   cbn.
-  setoid_rewrite sb_guard.
+  setoid_rewrite sbisim_guard.
   reflexivity.
 Qed.
 
@@ -291,7 +295,7 @@ Qed.
 (*
 Theorem unfold_interp_mrec_h {T} (t : ctree (D +' E) B T)
   : interp_mrec ctx (interp (case_ ctx inr_) t)
-  ~ interp_mrec ctx t.
+  ≃ interp_mrec ctx t.
 Proof.
   rewrite <- tau_eutt.
   revert t. ginit; gcofix CIH. intros.
@@ -319,8 +323,8 @@ End Facts.
 
 Global Instance Proper_interp_mrec {D E B} :
   @Proper ((D ~> ctree (D +' E) B) -> (ctree (D +' E) B ~> ctree E B))
-          (Relation.i_pointwise (fun _ => sbisim eq) ==>
-           Relation.i_respectful (fun _ => sbisim eq) (fun _ => sbisim eq))
+          (Relation.i_pointwise (fun _ => sbisimT Leq) ==>
+           Relation.i_respectful (fun _ => sbisimT Leq) (fun _ => sbisimT Leq))
           interp_mrec.
 Proof.
   
@@ -337,20 +341,25 @@ Local Opaque interp_mrec.
 Definition recursive {E B } {X Y} (f : X -> ctree (callE X Y +' E) B Y) : (callE X Y +' E) ~> ctree E B :=
   case_ (calling' (rec f)) CTree.trigger.
 
-(* SAZ: TODO - update this after the change to sbisim *)
 Lemma rec_as_interp {E B} {X Y} (f : X -> ctree (callE X Y +' E) B Y) (x : X) :
-  rec f x ~ interp (recursive f) (f x).
+  rec f x ≃ interp (recursive f) (f x).
 Proof.
   unfold rec.
   rewrite mrec_as_interp.
-Admitted.
+  apply equ_sbisimT.
+  unfold interp, fold, Basics.iter, MonadIter_ctree.
+  apply (iter_equ (R := eq)); [| reflexivity].
+  intros t ? <-.
+  destruct (observe t); try reflexivity.
+  destruct e as [c|e]; [destruct c|]; reflexivity.
+Qed.
 
 Lemma interp_recursive_call {E B} {X Y} (f : X -> ctree ((callE X Y) +' E) B Y) (x:X) :
-  interp (recursive f) (@call E B X Y x) ~ rec f x.
+  interp (recursive f) (@call E B X Y x) ≃ rec f x.
 Proof.
   unfold recursive. unfold call.
   rewrite interp_trigger. cbn.
-  setoid_rewrite sb_guard.
+  setoid_rewrite sbisim_guard.
   reflexivity.
 Qed.
 
