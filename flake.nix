@@ -12,7 +12,6 @@
       url = "github:damien-pous/relation-algebra/v1.9.2";
       flake = false;
     };
-    # AI: rocq-itree is not released; this is the rocq-coinduction port of
     # InteractionTrees, built with the dune files generated below.
     itree-repo = {
       url = "github:rogerburtonpatel/InteractionTrees/new-coinduction";
@@ -28,7 +27,6 @@
         rocq = rocqPkgs.rocq-core;
         ocamlPkgs = rocq.ocamlPackages;
 
-        # AI: dune-project uses (lang dune 3.25); nixpkgs ships an older dune.
         dune = ocamlPkgs.dune_3.overrideAttrs (_: rec {
           version = "3.25.0";
           src = pkgs.fetchurl {
