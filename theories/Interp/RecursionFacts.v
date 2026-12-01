@@ -9,6 +9,17 @@ From ExtLib Require Import
      Structures.Functor
      Structures.Monad.
 
+(* ITree must be imported before CTree: [ITree.Basics.Utils] defines its own
+   [step in] tactic notation, which would otherwise shadow CTree's. *)
+From ITree Require Import
+     Basics.Utils
+     Basics.Category
+     Basics.Basics
+     Basics.Function
+     Indexed.Sum
+     Indexed.Function
+     Indexed.Relation.
+
 Unset Universe Checking.
 From CTree Require Import
   CTreeDefinitions
@@ -30,15 +41,6 @@ From Stdlib Require Import
      Setoid
      Morphisms
      RelationClasses.
-
-From ITree Require Import
-     Basics.Utils
-     Basics.Category
-     Basics.Basics
-     Basics.Function
-     Indexed.Sum
-     Indexed.Function
-     Indexed.Relation.
 
 Import CoindNotations.
 
