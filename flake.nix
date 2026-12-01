@@ -4,8 +4,9 @@
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
     flake-utils.url = "github:numtide/flake-utils";
+    # AI: elpi-based rocq-coinduction fork (same commit as pin-depends in rocq-ctree.opam).
     coinduction-repo = {
-      url = "github:damien-pous/coinduction/v1.22";
+      url = "github:rogerburtonpatel/companion-tower-coinduction/b2646ca0e55307fa6fd2f96464c27d1e0d7a0dab";
       flake = false;
     };
     relation-algebra-repo = {
@@ -15,7 +16,7 @@
     # AI: rocq-itree is not released; this is the rocq-coinduction port of
     # InteractionTrees, built with the dune files generated below.
     itree-repo = {
-      url = "github:rogerburtonpatel/InteractionTrees/new-coinduction";
+      url = "github:rogerburtonpatel/InteractionTrees/post-bugfix";
       flake = false;
     };
   };
@@ -42,10 +43,10 @@
         coinduction = rocqPkgs.mkRocqDerivation {
           owner = "damien-pous";
           pname = "coinduction";
-          version = "1.22";
+          version = "elpi-fixes";
           src = coinduction-repo;
           mlPlugin = true;
-          propagatedBuildInputs = [ rocqPkgs.stdlib ];
+          propagatedBuildInputs = [ rocqPkgs.stdlib rocqPkgs.rocq-elpi ];
         };
 
         relation-algebra = rocqPkgs.mkRocqDerivation {
@@ -60,7 +61,7 @@
         itree = rocqPkgs.mkRocqDerivation {
           owner = "rogerburtonpatel";
           pname = "itree";
-          version = "new-coinduction";
+          version = "post-bugfix";
           opam-name = "rocq-itree";
           useDune = true;
           src = itree-repo;
@@ -80,7 +81,7 @@
             (rocq.theory
              (name ITree)
              (package rocq-itree)
-             (theories Stdlib ExtLib Coinduction))
+             (theories Stdlib ExtLib elpi elpi_elpi Coinduction))
             EOF
           '';
         };
