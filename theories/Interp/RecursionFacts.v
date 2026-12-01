@@ -25,8 +25,11 @@ From CTree Require Import
   CTreeDefinitions
   Eq
   Eq.IterFacts
+  Eq.Main.Epsilon
+  Eq.Alt.SSim
   Eq.Alt.SBisim
   Eq.MainAltEquiv.TransEquiv
+  Eq.MainAltEquiv.SSimEquiv
   Eq.MainAltEquiv.SBisimEquiv
   Interp.Fold
   Interp.FoldCTree
@@ -37,6 +40,7 @@ Import CTreeNotations.
 Open Scope ctree_scope.
 
 From Stdlib Require Import
+     Program.Equality
      Program.Tactics
      Setoid
      Morphisms
@@ -323,17 +327,115 @@ End Facts.
 
 
 
+Lemma epsilon_interp_mrec {D E B X} (ctx : D ~> ctree (D +' E) B) :
+  forall (t t' : ctree (D +' E) B X),
+    epsilon t t' ->
+    epsilon (interp_mrec ctx t) (interp_mrec ctx t').
+Proof.
+  intros t t' H; red in H.
+  rewrite (ctree_eta t), (ctree_eta t').
+  genobs t ot. genobs t' ot'. clear t Heqot t' Heqot'.
+  induction H.
+  - constructor. rewrite H. reflexivity.
+  - rewrite unfold_interp_mrec. cbn.
+    apply epsilon_br with (x := x).
+    apply epsilon_guard.
+    apply IHepsilon_.
+  - rewrite unfold_interp_mrec. cbn.
+    apply epsilon_guard.
+    apply IHepsilon_.
+Qed.
+
+Arguments sb' : simpl never.
+
+Lemma interp_mrec_sbisim_aux {D E B} :
+  forall (f g : D ~> ctree (D +' E) B),
+  (forall T (d : D T), f T d ≃ g T d) ->
+  forall X Y (R : rel X Y) (t : ctree (D +' E) B X) (u : ctree (D +' E) B Y),
+  ss (Lvrel R) (sbisim (Lvrel R)) t u ->
+  gfp (@sb' E E B B) true _ _ (lift_L (Lvrel R))
+    (Alt.Trans.Active (interp_mrec f t)) (Alt.Trans.Active (interp_mrec g u)).
+Proof.
+  coinduction RR CH.
+  assert (BOTH : forall (f g : D ~> ctree (D +' E) B),
+    (forall T (d : D T), f T d ≃ g T d) ->
+    forall X Y (R : rel X Y) (t : ctree (D +' E) B X) (u : ctree (D +' E) B Y),
+    sbisim (Lvrel R) t u ->
+    forall side, elem RR side _ _ (lift_L (Lvrel R))
+      (Alt.Trans.Active (interp_mrec f t)) (Alt.Trans.Active (interp_mrec g u))).
+  { intros f g Hfg X Y R t u H [|].
+    - apply (CH f g Hfg _ _ R). step in H. apply H.
+    - apply (proj1 (sb'_chain_flip false _ _ _)). cbn [negb].
+      eapply lequiv_sb'_chain; [symmetry; apply flipL_lift_L_Lvrel |].
+      apply (CH g f (fun T d => symmetry (Hfg T d)) _ _ (flip R)).
+      apply sbisim_Lvrel_flip in H. step in H. apply H. }
+  intros f g Hfg X Y R t u SIM.
+  rewrite unfold_interp_mrec at 1.
+  setoid_rewrite ctree_eta at 1 in SIM.
+  destruct (observe t) eqn:Heqt; cbn.
+  - edestruct SIM as (l' & u' & TR & _ & HL); [etrans |]. cbn in HL. dependent destruction HL.
+    apply trans_val_epsilon in TR. eapply epsilon_interp_mrec with (ctx := g) in TR.
+    apply sb'_true_ss'. eapply ss'_epsilon_r_old; [exact TR |].
+    rewrite unfold_interp_mrec. cbn. apply step_ss'_ret.
+    + intros side. apply (b_chain RR). apply sb'_stuck.
+    + constructor. cbn. assumption.
+  - apply sb'_true_stuck.
+  - edestruct SIM as (l' & u2 & TR & SIM' & HL); [etrans |]. cbn in HL. dependent destruction HL.
+    destruct u2 as [u2 | Z e' k'];
+      [| exfalso; clear - TR; remember (Main.Trans.Passive e' k') as p; remember τ as l;
+         induction TR; subst; try discriminate; eauto].
+    apply trans_τ_epsilon in TR as (u3 & EPS & EQ).
+    eapply epsilon_interp_mrec with (ctx := g) in EPS.
+    apply sb'_true_ss'. eapply ss'_epsilon_r_old; [exact EPS |].
+    rewrite (unfold_interp_mrec g _ (Step u3)). cbn.
+    apply step_ss'_step; [constructor |].
+    intros side. apply (b_chain RR). apply step_sb'_guard. apply (BOTH f g Hfg _ _ R). now rewrite <- EQ.
+  - apply step_sb'_true_guard_l. apply (CH f g Hfg _ _ R).
+    intros l t' TR. apply SIM. now apply trans_guard.
+  - edestruct SIM as (l' & st' & TR & SIM' & HL); [etrans |]. cbn in HL. dependent destruction HL.
+    dependent destruction HR.
+    apply trans_ask_epsilon in TR as (k'' & EPS & SEQ).
+    rewrite SEQ in SIM'.
+    assert (PK : forall z, sbisim (Lvrel R) (α k z) (α k'' z)).
+    { intros z. step in SIM'. destruct SIM' as [SF _].
+      edestruct (SF (rcv e z) (Main.Trans.Active (k z))) as (l2 & st2 & TR2 & SIM2 & HL2);
+        [econstructor; reflexivity |].
+      cbn in HL2. dependent destruction HL2. dependent destruction HR. inv_trans. subst.
+      apply rcv_inv in EQl as [_ ->]. exact SIM2. }
+    eapply epsilon_interp_mrec with (ctx := g) in EPS.
+    apply sb'_true_ss'. eapply ss'_epsilon_r_old; [exact EPS |].
+    rewrite (unfold_interp_mrec g _ (Vis e k'')). cbn.
+    apply (proj1 (sb'_true_ss' (elem RR) _ _)).
+    destruct e as [d | e].
+    + apply step_sb'_guard. apply (BOTH f g Hfg _ _ R).
+      apply sbisim_bind_gen with (SS := eq); [apply Hfg |].
+      intros ? ? <-. apply PK.
+    + apply step_sb'_vis_id; [| repeat constructor].
+      intros side. apply (b_chain RR).
+      apply step_sb'_passive_id; [| repeat constructor].
+      intros side' z. apply (b_chain RR). apply step_sb'_guard. apply (BOTH f g Hfg _ _ R). apply PK.
+  - apply step_sb'_true_br_l. intros x. apply (b_chain RR). apply step_sb'_true_guard_l. apply (CH f g Hfg _ _ R).
+    intros l t' TR. apply SIM. eapply trans_br with (y := x). exact TR.
+Qed.
+
 Global Instance Proper_interp_mrec {D E B} :
   @Proper ((D ~> ctree (D +' E) B) -> (ctree (D +' E) B ~> ctree E B))
           (Relation.i_pointwise (fun _ => sbisimT Leq) ==>
            Relation.i_respectful (fun _ => sbisimT Leq) (fun _ => sbisimT Leq))
           interp_mrec.
 Proof.
-  
   intros f g Hfg R t1 t2 H.
-  apply sbisim_sbisim'. 
-  revert t1 t2 H.
-Admitted.
+  unfold sbisimT in *.
+  apply sbisim_sbisim'. cbn [o2n_S].
+  intros [|].
+  - apply interp_mrec_sbisim_aux with (R := eq); [exact Hfg |].
+    step in H. apply H.
+  - apply (proj1 (sb'_chain_flip (c := chain_gfp _) false _ _ _)). cbn [negb].
+    eapply (lequiv_sb'_chain (c := chain_gfp _)); [symmetry; apply flipL_lift_L_Lvrel |].
+    apply interp_mrec_sbisim_aux with (R := flip eq);
+      [intros T d; symmetry; apply Hfg |].
+    apply sbisim_Lvrel_flip in H. step in H. apply H.
+Qed.
 
 Local Opaque interp_mrec.
 

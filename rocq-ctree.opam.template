@@ -1,3 +1,0 @@
-pin-depends: [
-  ["rocq-coinduction.dev" "git+https://github.com/rogerburtonpatel/companion-tower-coinduction.git#b2646ca0e55307fa6fd2f96464c27d1e0d7a0dab"]
-]
