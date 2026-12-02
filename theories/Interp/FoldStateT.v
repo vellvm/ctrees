@@ -908,6 +908,139 @@ Proof.
   - intros [] ? <-. apply sbisim_ret. reflexivity.
 Qed.
 
+(** * Fusion of folds
+
+    A fold of a fold is a fold: folding the result of [fold_state h1 g1]
+    with [h2] and [g2] is the fold whose handler and scheduler are those of
+    the first, each folded by the second.  The trees are strongly bisimilar,
+    not equal: the left one has one more [Guard] under each [Step].
+
+    Instances: [refine] after [interp_state] (resolving choices commutes
+    with interpreting events), and [refine] after [interp]. *)
+
+Section FoldFusion.
+
+  Variable (S : Type).
+  Context {E F G C D K : Type -> Type}.
+  Variable (h1 : E ~> stateT S (ctree F D)) (g1 : C ~> stateT S (ctree F D)).
+  Variable (h2 : F ~> ctree G K) (g2 : D ~> ctree G K).
+
+  #[local] Abbreviation fold2 := (@fold_ctree _ _ _ _ h2 g2 _).
+
+  (* The handler and the scheduler of the fused fold. *)
+  #[local] Abbreviation fuse_h :=
+    ((fun _ e s => fold2 (h1 e s)) : E ~> stateT S (ctree G K)).
+  #[local] Abbreviation fuse_g :=
+    ((fun _ c s => fold2 (g1 c s)) : C ~> stateT S (ctree G K)).
+
+  Lemma fold_fold_state_aux : forall R (t : ctree E C R) (s : S) side,
+      gfp (@sb' G G K K) side _ _ (lift_L (@Main.Trans.Leq G (S * R)))
+        (Alt.Trans.Active (fold2 (fold_state h1 g1 t s)))
+        (Alt.Trans.Active (fold_state fuse_h fuse_g t s)).
+  Proof.
+    intros R. coinduction RR CH. intros t s side.
+    rewrite (unfold_fold_state h1 g1 t s), (unfold_fold_state fuse_h fuse_g t s).
+    destruct (observe t).
+    - rewrite fold_ctree_ret. reflexivity.
+    - rewrite fold_ctree_stuck. apply sb'_stuck.
+    - rewrite fold_ctree_step, fold_ctree_guard.
+      apply step_sb'_step; [constructor |].
+      apply step_sb'_guard_l'. intros side'.
+      apply (b_chain RR). apply step_sb'_guard. apply CH.
+    - rewrite fold_ctree_guard. apply step_sb'_guard. apply CH.
+    - unfold Monad.bind, Monad_ctree. rewrite fold_ctree_bind.
+      refine (Alt.SBisim.bind_chain_gen _ (R := chain_b RR) _ _ _ _ eq side _ _).
+      + reflexivity.
+      + intros side' [s' x] ? <-. rewrite fold_ctree_guard.
+        apply step_sb'_guard. apply CH.
+    - unfold Monad.bind, Monad_ctree. rewrite fold_ctree_bind.
+      refine (Alt.SBisim.bind_chain_gen _ (R := chain_b RR) _ _ _ _ eq side _ _).
+      + reflexivity.
+      + intros side' [s' x] ? <-. rewrite fold_ctree_guard.
+        apply step_sb'_guard. apply CH.
+  Qed.
+
+  Theorem fold_fold_state : forall R (t : ctree E C R) (s : S),
+      fold2 (fold_state h1 g1 t s) ≃ fold_state fuse_h fuse_g t s.
+  Proof.
+    intros. apply sbisim_sbisim'. intros side. apply fold_fold_state_aux.
+  Qed.
+
+End FoldFusion.
+
+(** The same without a state. *)
+Section FoldFusionCTree.
+
+  Context {E F G C D K : Type -> Type}.
+  Variable (h1 : E ~> ctree F D) (g1 : C ~> ctree F D).
+  Variable (h2 : F ~> ctree G K) (g2 : D ~> ctree G K).
+
+  #[local] Abbreviation foldc1 := (@fold_ctree _ _ _ _ h1 g1 _).
+  #[local] Abbreviation foldc2 := (@fold_ctree _ _ _ _ h2 g2 _).
+  #[local] Abbreviation foldc12 :=
+    (@fold_ctree _ _ _ _ (fun _ e => foldc2 (h1 e)) (fun _ c => foldc2 (g1 c)) _).
+
+  Lemma fold_fold_ctree_aux : forall R (t : ctree E C R) side,
+      gfp (@sb' G G K K) side _ _ (lift_L (@Main.Trans.Leq G R))
+        (Alt.Trans.Active (foldc2 (foldc1 t))) (Alt.Trans.Active (foldc12 t)).
+  Proof.
+    intros R. coinduction RR CH. intros t side.
+    rewrite (unfold_fold_ctree (h := h1) (g := g1) t), (unfold_fold_ctree t).
+    destruct (observe t).
+    - rewrite fold_ctree_ret. reflexivity.
+    - rewrite fold_ctree_stuck. apply sb'_stuck.
+    - rewrite fold_ctree_step, fold_ctree_guard.
+      apply step_sb'_step; [constructor |].
+      apply step_sb'_guard_l'. intros side'.
+      apply (b_chain RR). apply step_sb'_guard. apply CH.
+    - rewrite fold_ctree_guard. apply step_sb'_guard. apply CH.
+    - rewrite fold_ctree_bind.
+      refine (Alt.SBisim.bind_chain_gen _ (R := chain_b RR) _ _ _ _ eq side _ _).
+      + reflexivity.
+      + intros side' x ? <-. rewrite fold_ctree_guard.
+        apply step_sb'_guard. apply CH.
+    - rewrite fold_ctree_bind.
+      refine (Alt.SBisim.bind_chain_gen _ (R := chain_b RR) _ _ _ _ eq side _ _).
+      + reflexivity.
+      + intros side' x ? <-. rewrite fold_ctree_guard.
+        apply step_sb'_guard. apply CH.
+  Qed.
+
+  Theorem fold_fold_ctree : forall R (t : ctree E C R),
+      foldc2 (foldc1 t) ≃ foldc12 t.
+  Proof.
+    intros. apply sbisim_sbisim'. intros side. apply fold_fold_ctree_aux.
+  Qed.
+
+End FoldFusionCTree.
+
+(** ** Instances *)
+
+(** Resolving the choices of an interpreted tree: interpret with the
+    resolved handler, and resolve the tree's own choices on the way. *)
+Theorem refine_interp_state {E F C D K S} `{C -< D}
+  (h : E ~> stateT S (ctree F D)) (g : D ~> ctree F K) :
+  forall R (t : ctree E C R) (s : S),
+    refine g (interp_state h t s)
+    ≃ fold_state (fun _ e s => refine g (h _ e s))
+                 (fun _ c s => refine g (mbr (M := stateT S (ctree F D)) c s)) t s.
+Proof.
+  intros.
+  exact (@fold_fold_state S E F F C D K h (fun _ c => mbr (M := stateT S (ctree F D)) c)
+           (fun _ e => CTree.trigger e) g R t s).
+Qed.
+
+Theorem refine_interp {E F C D K} `{C -< D}
+  (h : E ~> ctree F D) (g : D ~> ctree F K) :
+  forall R (t : ctree E C R),
+    refine g (interp h t)
+    ≃ fold (fun _ e => refine g (h _ e)) (fun _ c => refine g (mbr (M := ctree F D) c)) t.
+Proof.
+  intros.
+  exact (@fold_fold_ctree E F F C D K h (fun _ c => mbr (M := ctree F D) c)
+           (fun _ e => CTree.trigger e) g R t).
+Qed.
+
 Arguments get {S E C _}.
 Arguments put {S E C _}.
 Arguments run_state {S E C} [_] _ _.
