@@ -1,10 +1,7 @@
-Unset Universe Checking.
 
 From CTree Require Import
 	   CTree Eq Interp.Internalize Interp.FoldCTree.
 
-(* Universe issue, TO FIX *)
-Unset Universe Checking.
 Unset Auto Template Polymorphism.
 
 From ITree Require Import

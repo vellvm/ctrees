@@ -1,7 +1,6 @@
 Require Extraction.
 Require ExtrOcamlBasic.
 From Stdlib Require ExtrOcamlIntConv.
-Unset Universe Checking.
 Require ImpBrEx.ImpBrEx.
 
 Extraction Language OCaml.

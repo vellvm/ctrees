@@ -24,8 +24,6 @@ From RelationAlgebra Require Import
 
 From Equations Require Import Equations.
 
-(* Universe issue, TO FIX *)
-Unset Universe Checking.
 Unset Auto Template Polymorphism.
 
 From ITree Require Import

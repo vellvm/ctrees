@@ -14,8 +14,6 @@ From ExtLib Require Import
      Data.List
      Data.Map.FMapAList.
 
-(* Universe issue, TO FIX *)
-Unset Universe Checking.
 Unset Auto Template Polymorphism.
 
 From ITree Require Import

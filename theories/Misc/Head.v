@@ -74,7 +74,6 @@ Proof.
   now step.
 Qed.
 
-Unset Universe Checking.
 
 Section trans_head.
 

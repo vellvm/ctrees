@@ -5,7 +5,6 @@ Denotation of [ccs] into [ctree]s
 
 .. coq:: none
 |*)
-Unset Universe Checking.
 
 From Stdlib Require Export
      List

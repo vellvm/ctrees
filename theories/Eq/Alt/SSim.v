@@ -245,7 +245,7 @@ Tactic Notation "__coinduction_ssim'" simple_intropattern(r) simple_intropattern
 Import CTreeNotations.
 Import EquNotations.
 Section ssim'_homogenous_theory.
-  Context {E F C D : Type -> Type} {X Y: Type}
+  Context {E C : Type -> Type} {X : Type}
           {L: lrel E E X X}
           {R Reps: forall X Y : Type, lrel E E X Y -> rel (S E C X) (S E C Y)}. 
 

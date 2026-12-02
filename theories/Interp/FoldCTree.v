@@ -1,5 +1,4 @@
 (* begin hide *)
-Unset Universe Checking.
 
 From ExtLib Require Import
      Structures.Functor

@@ -1,4 +1,3 @@
-Unset Universe Checking.
 
 From Stdlib Require Import Classes.RelationPairs.
 
@@ -739,7 +738,7 @@ Proof.
     rewrite interp_state_vis.
     refine (Alt.SSim.bind_chain_gen _ (R := chain_b RR) _ _ _ _ eq _ _).
     + change (Alt.Trans.upd_rel (lift_L (Lvrel RS)) eq) with (lift_L (@Leq F (St * X0))). 
-      apply (@Reflexive_ss'_chain F F C C (St * X0) (St * X0) (lift_L Leq) lift_L_Leq_reflexiveL (chain_b RR)).
+      apply (@Reflexive_ss'_chain F C (St * X0) (lift_L Leq) lift_L_Leq_reflexiveL (chain_b RR)).
     + intros [st z] ? <-. cbn. apply step_ss'_guard.
       destruct (HK z) as (y & SIM' & HR). cbn in HR. dependent destruction HR.
       apply CH. now rewrite <- EQ.

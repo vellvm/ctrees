@@ -20,7 +20,6 @@ From ITree Require Import
      Indexed.Function
      Indexed.Relation.
 
-Unset Universe Checking.
 From CTree Require Import
   CTreeDefinitions
   Eq
@@ -95,8 +94,11 @@ Qed.
 (** [mrec ctx] is equivalent to [interp (mrecursive ctx)],
     where [mrecursive] is defined as follows. *)
 Definition mrecursive (f : D ~> ctree (D +' E) B)
-  : (D +' E) ~> ctree E B :=
-  case_ (mrec f) CTree.trigger.
+  : (D +' E) ~> ctree E B := fun _ m =>
+  match m with
+  | inl1 m => mrec f m
+  | inr1 m => CTree.trigger m
+  end.
 
 Global Instance eq_itree_mrec {R} :
   Proper (equ eq ==> equ eq) (@interp_mrec _ _ _ ctx R).
@@ -219,7 +221,7 @@ Proof.
     apply step_sb'_guard.
     apply CIH.
   - destruct e.
-    + unfold mrecursive, case_, Case_sum1, case_sum1.
+    + unfold mrecursive.
       unfold fmap at 1, Functor_ctree at 1.
       rewrite bind_map.
       apply step_sb'_guard.
@@ -227,7 +229,7 @@ Proof.
       apply (sb'_clo_bind_lift_eq (R := R)); [reflexivity |].
       intros.
       apply CIH.
-    + unfold mrecursive, case_, Case_sum1, case_sum1.
+    + unfold mrecursive.
       unfold CTree.trigger. 
       unfold fmap, Functor_ctree.
       rewrite bind_map.
@@ -442,8 +444,11 @@ Local Opaque interp_mrec.
 
 (** [rec body] is equivalent to [interp (recursive body)],
     where [recursive] is defined as follows. *)
-Definition recursive {E B } {X Y} (f : X -> ctree (callE X Y +' E) B Y) : (callE X Y +' E) ~> ctree E B :=
-  case_ (calling' (rec f)) CTree.trigger.
+Definition recursive {E B } {X Y} (f : X -> ctree (callE X Y +' E) B Y) : (callE X Y +' E) ~> ctree E B := fun _ m =>
+  match m with
+  | inl1 m => calling' (rec f) _ m
+  | inr1 m => CTree.trigger m
+  end.
 
 Lemma rec_as_interp {E B} {X Y} (f : X -> ctree (callE X Y +' E) B Y) (x : X) :
   rec f x ≃ interp (recursive f) (f x).

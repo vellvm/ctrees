@@ -1,10 +1,8 @@
-Unset Universe Checking.
 
 From ExtLib Require Import
      Structures.Functor
      Structures.Monad.
 
-Unset Universe Checking.
 From CTree Require Import
      Eq
      Eq.Main.Epsilon
@@ -19,7 +17,6 @@ Import ITree.Basics.Basics.Monads.
 Import MonadNotation.
 Open Scope monad_scope.
 
-Unset Universe Checking.
 
 Theorem refine_ctree_ssim {E B B' X} :
   forall (t : ctree E B X) (h : B ~> ctree E B'),
