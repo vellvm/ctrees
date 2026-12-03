@@ -1455,23 +1455,17 @@ Section Bind.
 
   End Gen.
 
-  Hypothesis Hk : forall x y, SS x y ->
-      wsim L oom ub angt angs (Active (k x)) (Active (k' y)).
-
   Let Rb := bind_clo (wsim L oom ub angt angs).
 
-  Lemma Hk_gen : forall x y, SS x y ->
-      wsF L oom ub angt angs Rb (Active (k x)) (Active (k' y)).
-  Proof.
-    intros x y HS. eapply wsF_mono; [| apply wsim_unfold, Hk, HS].
-    intros ? ? ?. now right.
-  Qed.
-
-  Theorem wsim_bindS (st : S E C X) (ss : S F D Y) :
+  (* the continuations related by one step of the simulation, up to
+     binds of related prefixes: the form that loops need *)
+  Theorem wsim_bindS_gen (st : S E C X) (ss : S F D Y) :
+    (forall x y, SS x y ->
+            wsF L oom ub angt angs Rb (Active (k x)) (Active (k' y))) ->
     wsim Lp oom ub angt angs st ss ->
     wsim L oom ub angt angs (bindS st k) (bindS ss k').
   Proof.
-    intros SIM.
+    intros Hk SIM.
     assert (HR : Rb (bindS st k) (bindS ss k')).
     { left. exists st, ss. split; [exact SIM | split; reflexivity]. }
     revert HR. generalize (bindS st k) as t, (bindS ss k') as r.
@@ -1479,10 +1473,21 @@ Section Bind.
     intros t r [(st & ss & SIM & EQ & EQ') | SIM]; cbn.
     - eapply wsF_Seq_l; [symmetry; exact EQ |].
       eapply wsF_Seq_r; [| symmetry; exact EQ'].
-      eapply wsF_mono; [| apply (wsF_bind Hk_gen), wsim_unfold, SIM].
+      eapply wsF_mono; [| apply (wsF_bind Hk), wsim_unfold, SIM].
       intros ? ? ?. now apply CIH.
     - eapply wsF_mono; [| apply wsim_unfold, SIM].
       intros ? ? ?. apply CIH. now right.
+  Qed.
+
+  Hypothesis Hk : forall x y, SS x y ->
+      wsim L oom ub angt angs (Active (k x)) (Active (k' y)).
+
+  Theorem wsim_bindS (st : S E C X) (ss : S F D Y) :
+    wsim Lp oom ub angt angs st ss ->
+    wsim L oom ub angt angs (bindS st k) (bindS ss k').
+  Proof.
+    apply wsim_bindS_gen. intros x y HS.
+    eapply wsF_mono; [| apply wsim_unfold, Hk, HS]. intros ? ? ?. now right.
   Qed.
 
   Corollary wsim_bind (t : ctree E C X) (s : ctree F D Y) :
@@ -1491,6 +1496,298 @@ Section Bind.
   Proof. apply (@wsim_bindS (Active t) (Active s)). Qed.
 
 End Bind.
+
+(*|
+Proof rules
+-----------
+|*)
+Section Rules.
+  Context {E F C D : Type -> Type} {X Y : Type}.
+  Variable L : lrel E F X Y.
+  Variable oom : forall Z, E Z -> Prop.
+  Variable ub : forall Z, F Z -> Prop.
+  Variable angt : forall Z, E Z -> Prop.
+  Variable angs : forall Z, F Z -> Prop.
+
+  Abbreviation wsimR := (wsim L oom ub angt angs).
+  Abbreviation wsFR := (wsF L oom ub angt angs).
+
+  Lemma wsim_Seq_l (t t' : S E C X) (s : S F D Y) :
+    Seq t t' -> wsimR t s -> wsimR t' s.
+  Proof.
+    intros EQ SIM. apply wsim_fold. eapply wsF_Seq_l; [exact EQ |].
+    now apply wsim_unfold.
+  Qed.
+
+  Lemma wsim_sub_l (t t' : S E C X) (s : S F D Y) :
+    sub t' t -> wsimR t s -> wsimR t' s.
+  Proof.
+    intros SUB SIM. apply wsim_fold. eapply wsF_sub_l; [exact SUB |].
+    now apply wsim_unfold.
+  Qed.
+
+  Lemma wsim_sub_r (s' : ctree F D Y) (t : S E C X) (s : S F D Y) :
+    wsimR t (Active s') -> sub (Active s') s -> wsimR t s.
+  Proof.
+    intros SIM SUB. apply wsim_fold. eapply wsF_sub_r; [| exact SUB].
+    now apply wsim_unfold.
+  Qed.
+
+  (* values *)
+  Lemma wsF_ret R (x : X) (y : Y) :
+    RR L x y ->
+    (forall t' : S E C X, Seq t' (Active Stuck) -> R t' (Active Stuck : S F D Y)) ->
+    wsFR R (Active (Ret x)) (Active (Ret y)).
+  Proof.
+    intros HR HS. apply wsF_step. split; [| split; [| split]].
+    - intros t' TR. apply trans_ret_inv' in TR as [_ abs]. discriminate abs.
+    - intros l t' NT NR NA TR. apply trans_ret_inv' in TR as [EQ ->].
+      apply sr_done. right. right. exists (val y), (Active Stuck).
+      split; [apply trans_ret | split; [now constructor | split]].
+      + exact (fun F : False => F).
+      + now apply HS.
+    - intros Z e k AN TR. apply trans_ret_inv' in TR as [_ abs]. discriminate abs.
+    - intros l t' RCV TR. apply trans_ret_inv' in TR as [_ ->]. destruct RCV.
+  Qed.
+
+  Lemma wsim_stuck_Seq (t' : S E C X) (s : S F D Y) :
+    Seq t' (Active Stuck) -> wsimR t' s.
+  Proof.
+    intros EQ. apply wsim_is_stuck. intros l u T. rewrite EQ in T.
+    now apply trans_stuck_inv in T.
+  Qed.
+
+  Lemma wsim_ret (x : X) (y : Y) :
+    RR L x y -> wsimR (Active (Ret x : ctree E C X)) (Active (Ret y : ctree F D Y)).
+  Proof.
+    intros HR. apply wsim_fold, wsF_ret; [exact HR |].
+    intros. now apply wsim_stuck_Seq.
+  Qed.
+
+  (* steps *)
+  Lemma wsF_stepS R (t : ctree E C X) (s : ctree F D Y) :
+    (forall u, Seq u (Active t) -> R u (Active s)) ->
+    wsFR R (Active (Step t)) (Active (Step s)).
+  Proof.
+    intros H. apply wsF_step. split; [| split; [| split]].
+    - intros u TR. apply trans_step_inv' in TR as [EQ _].
+      eapply sr_tau; [apply trans_step |]. apply sr_done. right. left.
+      split; [reflexivity | now apply H].
+    - intros l u NT NR NA TR. apply trans_step_inv' in TR as [_ ->]. now elim NT.
+    - intros Z e k AN TR. apply trans_step_inv' in TR as [_ abs]. discriminate abs.
+    - intros l u RCV TR. apply trans_step_inv' in TR as [_ ->]. destruct RCV.
+  Qed.
+
+  Lemma wsim_step (t : ctree E C X) (s : ctree F D Y) :
+    wsimR (Active t) (Active s) -> wsimR (Active (Step t)) (Active (Step s)).
+  Proof.
+    intros SIM. apply wsim_fold, wsF_stepS. intros u EQ.
+    eapply wsim_Seq_l; [symmetry; exact EQ | exact SIM].
+  Qed.
+
+  (* a step of the target alone: the source stays *)
+  Lemma wsim_step_l (t : ctree E C X) (s : S F D Y) :
+    wsimR (Active t) s -> wsimR (Active (Step t)) s.
+  Proof.
+    intros SIM. apply wsim_fold, wsF_step. split; [| split; [| split]].
+    - intros u TR. apply trans_step_inv' in TR as [EQ _].
+      apply sr_done. right. right.
+      eapply wsF_Seq_l; [symmetry; exact EQ | now apply wsim_unfold].
+    - intros l u NT NR NA TR. apply trans_step_inv' in TR as [_ ->]. now elim NT.
+    - intros Z e k AN TR. apply trans_step_inv' in TR as [_ abs]. discriminate abs.
+    - intros l u RCV TR. apply trans_step_inv' in TR as [_ ->]. destruct RCV.
+  Qed.
+
+  (* a step of the source alone *)
+  Lemma wsim_step_r (t : S E C X) (s : ctree F D Y) :
+    wsimR t (Active s) -> wsimR t (Active (Step s)).
+  Proof.
+    intros SIM. apply wsim_fold. eapply wsF_src_tau; [apply trans_step |].
+    now apply wsim_unfold.
+  Qed.
+
+  (* guards *)
+  Lemma wsim_guard_l (t : ctree E C X) (s : S F D Y) :
+    wsimR (Active t) s -> wsimR (Active (Guard t)) s.
+  Proof. apply wsim_sub_l, sub_guard_l. Qed.
+
+  Lemma wsim_guard_r (t : S E C X) (s : ctree F D Y) :
+    wsimR t (Active s) -> wsimR t (Active (Guard s)).
+  Proof. intros SIM. eapply wsim_sub_r; [exact SIM | apply sub_guard_r]. Qed.
+
+  (* choices: all those of the target, one of the source *)
+  Lemma wsim_br_l {Z} (c : C Z) (k : Z -> ctree E C X) (s : S F D Y) :
+    (forall x, wsimR (Active (k x)) s) -> wsimR (Active (Br c k)) s.
+  Proof.
+    intros H. apply wsim_fold, wsF_step. split; [| split; [| split]].
+    - intros t' TR. apply trans_br_inv in TR as (n & TR).
+      destruct (wsim_unfold (H n)) as [(Hτ & _)]. exact (Hτ t' TR).
+    - intros l t' NT NR NA TR. apply trans_br_inv in TR as (n & TR).
+      destruct (wsim_unfold (H n)) as [(_ & Hv & _)]. exact (Hv l t' NT NR NA TR).
+    - intros Z0 e k0 AN TR. apply trans_br_inv in TR as (n & TR).
+      destruct (wsim_unfold (H n)) as [(_ & _ & Ha & _)]. exact (Ha Z0 e k0 AN TR).
+    - intros l t' RCV TR. apply trans_br_inv in TR as (n & TR).
+      destruct (wsim_unfold (H n)) as [(_ & _ & _ & Hr)]. exact (Hr l t' RCV TR).
+  Qed.
+
+  Lemma wsim_br_r {Z} (c : D Z) (k : Z -> ctree F D Y) (t : S E C X) x :
+    wsimR t (Active (k x)) -> wsimR t (Active (Br c k)).
+  Proof.
+    intros SIM. eapply wsim_sub_r; [exact SIM |].
+    intros l u TR. eapply trans_br; exact TR.
+  Qed.
+
+  (* events: related questions, and continuations related for every pair
+     of related answers; every answer of the target has one *)
+  Lemma wsim_passive {Z Z'} (e : E Z) (f : F Z')
+    (k : Z -> ctree E C X) (k' : Z' -> ctree F D Y) :
+    (forall x, exists y, Rrcv L e f x y) ->
+    (forall x y, Rrcv L e f x y -> wsimR (Active (k x)) (Active (k' y))) ->
+    wsimR (Passive e k) (Passive f k').
+  Proof.
+    intros EX ALL. apply wsim_fold, wsF_step. split; [| split; [| split]].
+    - intros t' TR. apply trans_passive_inv' in TR as (x & _ & abs).
+      discriminate abs.
+    - intros l t' NT NR NA TR. apply trans_passive_inv' in TR as (x & _ & ->).
+      now elim NR.
+    - intros Z0 e0 k0 AN TR. apply trans_passive_inv' in TR as (x & _ & abs).
+      discriminate abs.
+    - intros l t' RCV TR. apply trans_passive_inv' in TR as (x & EQ & ->).
+      right. split.
+      + destruct (EX x) as (y & HY). exists (rcv f y), (Active (k' y)).
+        split; [apply trans_rcv | now constructor].
+      + intros l' s2 T HL. apply trans_passive_inv' in T as (y & EQ' & ->).
+        dependent destruction HL.
+        eapply wsim_Seq_l; [symmetry; exact EQ |].
+        eapply wsim_Seq_r; [symmetry; exact EQ' |]. now apply ALL.
+  Qed.
+
+  Lemma wsim_event {Z Z'} (e : E Z) (f : F Z')
+    (k : Z -> ctree E C X) (k' : Z' -> ctree F D Y) :
+    Rask L e f -> ~ angt e -> ~ angs f ->
+    (forall x, exists y, Rrcv L e f x y) ->
+    (forall x y, Rrcv L e f x y -> wsimR (Active (k x)) (Active (k' y))) ->
+    wsimR (Active (Vis e k)) (Active (Vis f k')).
+  Proof.
+    intros HA NAt NAs EX ALL. apply wsim_fold, wsF_step.
+    split; [| split; [| split]].
+    - intros t' TR. apply trans_vis_inv' in TR as [_ abs]. discriminate abs.
+    - intros l t' NT NR NA TR. apply trans_vis_inv' in TR as [EQ ->].
+      apply sr_done. right. right. exists (ask f), (Passive f k').
+      split; [apply trans_ask | split; [now constructor | split; [exact NAs |]]].
+      eapply wsim_Seq_l; [symmetry; exact EQ | now apply wsim_passive].
+    - intros Z0 e0 k0 AN TR. apply trans_vis_inv' in TR as [_ abs].
+      dependent destruction abs. now apply NAt in AN.
+    - intros l t' RCV TR. apply trans_vis_inv' in TR as [_ ->]. destruct RCV.
+  Qed.
+
+  (* the cuts *)
+  Lemma wsim_oom {Z} (e : E Z) (k : Z -> ctree E C X) (s : S F D Y) :
+    oom e -> ~ angt e -> wsimR (Active (Vis e k)) s.
+  Proof.
+    intros OOM NAt. apply wsim_fold, wsF_step. split; [| split; [| split]].
+    - intros t' TR. apply trans_vis_inv' in TR as [_ abs]. discriminate abs.
+    - intros l t' NT NR NA TR. apply trans_vis_inv' in TR as [_ ->].
+      apply sr_done. right. now left.
+    - intros Z0 e0 k0 AN TR. apply trans_vis_inv' in TR as [_ abs].
+      dependent destruction abs. now apply NAt in AN.
+    - intros l t' RCV TR. apply trans_vis_inv' in TR as [_ ->]. destruct RCV.
+  Qed.
+
+  Lemma wsim_ub_vis {Z} (f : F Z) (k' : Z -> ctree F D Y) (t : S E C X) :
+    ub f -> wsimR t (Active (Vis f k')).
+  Proof.
+    intros UB. apply wsim_ub, sr_done. exists (ask f), (Passive f k').
+    split; [apply trans_ask | exact UB].
+  Qed.
+
+  (* angelic events: every answer of the source, one of the target *)
+  Lemma wsim_ang_r {Z} (f : F Z) (k' : Z -> ctree F D Y) (t : S E C X) :
+    angs f -> (forall y, wsimR t (Active (k' y))) -> wsimR t (Active (Vis f k')).
+  Proof.
+    intros AN H. apply wsim_fold.
+    eapply wsF_src_ang; [exact AN | apply trans_ask |].
+    intros y. now apply wsim_unfold.
+  Qed.
+
+  Lemma wsim_ang_l {Z} (e : E Z) (k : Z -> ctree E C X) (s : S F D Y) x :
+    angt e -> wsimR (Active (k x)) s -> wsimR (Active (Vis e k)) s.
+  Proof.
+    intros AN SIM. apply wsim_fold, wsF_step. split; [| split; [| split]].
+    - intros t' TR. apply trans_vis_inv' in TR as [_ abs]. discriminate abs.
+    - intros l t' NT NR NA TR. apply trans_vis_inv' in TR as [_ ->].
+      now elim NA.
+    - intros Z0 e0 k0 AN0 TR. apply trans_vis_inv' in TR as [EQ abs].
+      dependent destruction abs. dependent destruction EQ.
+      apply sr_done. right. exists x. right.
+      eapply wsF_Seq_l; [| apply wsim_unfold, SIM].
+      constructor. symmetry. apply EQ.
+    - intros l t' RCV TR. apply trans_vis_inv' in TR as [_ ->]. destruct RCV.
+  Qed.
+
+End Rules.
+
+(*|
+Loops
+-----
+
+[iterS] takes a [Step] at each iteration, so the loops of related bodies
+are related.  This fails for [iter], whose iterations are separated by a
+[Guard]: a body that steps and one that does not are related, and their
+loops are a silent divergence and a tree with no transition.
+|*)
+Lemma iterS_unfold {E B R I} (step : I -> ctree E B (I + R)) i :
+  equ eq (iterS step i)
+    (lr <- step i;;
+     match lr with
+     | inl l => Step (iterS step l)
+     | inr r => Ret r
+     end).
+Proof. now __step_equ. Qed.
+
+Section IterS.
+  Context {E F C D : Type -> Type} {A A' B B' : Type}.
+  Variable L : lrel E F B B'.
+  Variable Ra : rel A A'.
+  Variable Rb : rel B B'.
+  Variable oom : forall Z, E Z -> Prop.
+  Variable ub : forall Z, F Z -> Prop.
+  Variable angt : forall Z, E Z -> Prop.
+  Variable angs : forall Z, F Z -> Prop.
+  Variable step : A -> ctree E C (A + B).
+  Variable step' : A' -> ctree F D (A' + B').
+
+  Hypothesis HRb : forall b b', Rb b b' -> RR L b b'.
+  Hypothesis Hstep : forall a a', Ra a a' ->
+      wsim (upd_rel L (sum_rel Ra Rb)) oom ub angt angs
+        (Active (step a)) (Active (step' a')).
+
+  Let kI (lr : A + B) : ctree E C B :=
+        match lr with inl l => Step (iterS step l) | inr r => Ret r end.
+  Let kI' (lr : A' + B') : ctree F D B' :=
+        match lr with inl l => Step (iterS step' l) | inr r => Ret r end.
+
+  Theorem wsim_iterS a a' :
+    Ra a a' ->
+    wsim L oom ub angt angs (Active (iterS step a)) (Active (iterS step' a')).
+  Proof.
+    intros HA.
+    eapply wsim_Seq_l; [constructor; symmetry; apply iterS_unfold |].
+    eapply wsim_Seq_r; [constructor; symmetry; apply iterS_unfold |].
+    eapply (@wsim_bindS_gen _ _ _ _ _ _ _ _ L (sum_rel Ra Rb) oom ub angt angs
+              kI kI' (Active (step a)) (Active (step' a')));
+      [| now apply Hstep].
+    intros [i | r] [i' | r'] HS; try destruct HS; cbn.
+    - apply wsF_stepS. intros u EQ. left.
+      exists (Active (step i)), (Active (step' i')).
+      split; [now apply Hstep | split].
+      + rewrite EQ. constructor. apply iterS_unfold.
+      + constructor. apply iterS_unfold.
+    - apply wsF_ret; [now apply HRb |].
+      intros t' EQ. right. now apply wsim_stuck_Seq.
+  Qed.
+
+End IterS.
 
 (* no event is angelic *)
 Definition no_ang {E : Type -> Type} : forall Z, E Z -> Prop := fun _ _ => False.

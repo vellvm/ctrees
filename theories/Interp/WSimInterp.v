@@ -432,3 +432,90 @@ Section Mono.
   Qed.
 
 End Mono.
+
+(*|
+Without a state
+---------------
+
+The same for [interp], through [interp_state] at the state [unit].
+|*)
+Definition stepping1 {E F C} (h : E ~> ctree F C) : E ~> ctree F C :=
+  fun T e => CTree.bind (h T e) (fun x : T => Step (Ret x)).
+
+Lemma interp_stepping_lift {E F B C X} `{HasB : B -< C}
+  (h : E ~> ctree F C) (t : ctree E B X) :
+  interp (stepping1 h) t
+    ≅ CTree.map (fun '(st, x) => x) (interp_state (stepping (lift_handler h)) t tt).
+Proof.
+  revert t. coinduction R CH. intros.
+  rewrite (ctree_eta t). destruct (observe t) eqn:?.
+  - rewrite interp_ret, interp_state_ret. rewrite map_ret. reflexivity.
+  - rewrite interp_stuck, interp_state_stuck. now rewrite map_stuck.
+  - rewrite interp_step, interp_state_step, map_step, map_guard.
+    constructor; step; constructor; auto.
+  - rewrite interp_guard, interp_state_guard, ?map_guard.
+    constructor; auto.
+  - rewrite interp_vis, interp_state_vis.
+    cbn. unfold stepping1, stepping, lift_handler.
+    rewrite map_bind, !bind_bind, bind_map.
+    upto_bind_eq; intros ?.
+    rewrite !bind_step, !bind_ret_l, map_guard.
+    constructor. step. constructor. apply CH.
+  - rewrite interp_br, interp_state_br.
+    cbn. rewrite bind_branch, map_bind, bind_branch.
+    constructor. intros.
+    rewrite map_guard.
+    step. constructor.
+    apply CH.
+Qed.
+
+Section Mono1.
+  Context {E1 E2 F1 F2 B1 B2 C1 C2 : Type -> Type} {X Y : Type}
+    `{HasB1 : B1 -< C1} `{HasB2 : B2 -< C2}.
+  Variable L1 : lrel E1 E2 X Y.
+  Variable L2 : lrel F1 F2 X Y.
+  Variable oom1 : forall Z, E1 Z -> Prop.
+  Variable ub1 : forall Z, E2 Z -> Prop.
+  Variable oom2 : forall Z, F1 Z -> Prop.
+  Variable ub2 : forall Z, F2 Z -> Prop.
+  Variable angt2 : forall Z, F1 Z -> Prop.
+  Variable angs2 : forall Z, F2 Z -> Prop.
+  Variable h1 : E1 ~> ctree F1 C1.
+  Variable h2 : E2 ~> ctree F2 C2.
+
+  Hypothesis H_ret : forall x y, RR L1 x y -> RR L2 x y.
+  Hypothesis H_h : forall Z Z' (e : E1 Z) (f : E2 Z'),
+      Rask L1 e f ->
+      wsim (upd_rel L2 (Rrcv L1 e f)) oom2 ub2 angt2 angs2
+        (Active (h1 _ e)) (Active (h2 _ f)).
+  Hypothesis H_oom : forall Z (e : E1 Z),
+      oom1 _ e -> ooms oom2 angt2 (Active (h1 _ e)).
+  Hypothesis H_ub : forall Z (f : E2 Z),
+      ub1 _ f -> reaches_ub ub2 angs2 (Active (h2 _ f)).
+
+  Let SSu : rel (unit * X) (unit * Y) := fun a b => RR L1 (snd a) (snd b).
+
+  Theorem wsim_interp (t : ctree E1 B1 X) (s : ctree E2 B2 Y) :
+    wsim L1 oom1 ub1 (@no_ang E1) (@no_ang E2) (Active t) (Active s) ->
+    wsim L2 oom2 ub2 angt2 angs2
+      (Active (interp (stepping1 h1) t)) (Active (interp (stepping1 h2) s)).
+  Proof.
+    intros SIM.
+    eapply wsim_Seq_l; [constructor; symmetry; apply interp_stepping_lift |].
+    eapply wsim_Seq_r; [constructor; symmetry; apply interp_stepping_lift |].
+    unfold CTree.map. eapply wsim_bind with (SS := SSu).
+    { intros [[] x] [[] y] HS. apply wsim_ret. now apply H_ret. }
+    eapply wsim_interp_state with (Rs := fun _ _ => True) (L1 := L1)
+                                  (oom1 := oom1) (ub1 := ub1);
+      [| | | | exact SIM | exact I].
+    - intros x y σ σ' HR _. exact HR.
+    - intros Z Z' e f σ σ' HA _. unfold lift_handler, CTree.map.
+      eapply wsim_bind with (SS := Rrcv L1 e f); [| exact (H_h _ _ _ _ HA)].
+      intros x y HXY. apply wsim_ret. split; [exact I | exact HXY].
+    - intros Z e σ OOM. unfold lift_handler, CTree.map.
+      apply (ooms_bindS (fun x => Ret (tt, x)) (H_oom _ _ OOM)).
+    - intros Z f σ' UB. unfold lift_handler, CTree.map.
+      apply (reaches_ub_bindS (fun x => Ret (tt, x)) (H_ub _ _ UB)).
+  Qed.
+
+End Mono1.
