@@ -21,6 +21,13 @@ Both are heterogeneous (a label relation [L], as for [ssim]) and take two
 - [oom], on the events of the target: the target may ask such an event at
   any point, whatever the source does.
 
+The simulation also takes two sets of angelic events, of the target
+([angt]) and of the source ([angs]).  An angelic event is a choice made in
+favour of the program: for the source the proof goes on for every answer,
+for the target for one answer, chosen after the source has run.  It is
+not observed, and counts as a step.  The reference definition does not
+know of them; the two are related when there are none.
+
 Branching nodes are not transitions, so the choices of the target are
 "for all" and those of the source "there exists", with no rule of their
 own.  A state with no transition has no behaviour beyond the empty one:
@@ -215,12 +222,120 @@ Qed.
 (* [has_obs o s]: [o] is an observation of [s] *)
 Definition has_obs {E B X} := gfp (@hobs E B X).
 
+(*|
+Runs of the source
+------------------
+
+Some events of the source are angelic: the source asks them, and the
+proof has to go on for every answer.  [srun ang P b s]: by silent steps,
+and under every answer to its angelic events, [s] reaches states in [P].
+The boolean records whether a step was taken: [P b s'] with [b = false]
+is [s' = s], unmoved.  An angelic event counts as a step.
+|*)
+Section SRun.
+  Context {F D : Type -> Type} {Y : Type}.
+  Variable ang : forall Z, F Z -> Prop.
+
+  Inductive srun (P : bool -> S F D Y -> Prop) : bool -> S F D Y -> Prop :=
+  | sr_done b s : P b s -> srun P b s
+  | sr_tau b s s' : trans τ s s' -> srun P true s' -> srun P b s
+  | sr_ang b s Z (e : F Z) k :
+      ang e -> trans (ask e) s (Passive e k) ->
+      (forall x, srun P true (Active (k x))) -> srun P b s.
+
+  Lemma srun_mono P Q :
+    (forall b s, P b s -> Q b s) -> forall b s, srun P b s -> srun Q b s.
+  Proof.
+    intros HPQ b s A. induction A as [| ? ? ? TR _ IH | ? ? ? ? ? AN TR _ IH].
+    - apply sr_done. auto.
+    - eapply sr_tau; eauto.
+    - eapply sr_ang; eauto.
+  Qed.
+
+  (* runs compose *)
+  Lemma srun_bind P Q b s :
+    srun P b s -> (forall b' s', P b' s' -> srun Q b' s') -> srun Q b s.
+  Proof.
+    intros A HPQ. induction A as [| ? ? ? TR _ IH | ? ? ? ? ? AN TR _ IH].
+    - auto.
+    - eapply sr_tau; eauto.
+    - eapply sr_ang; eauto.
+  Qed.
+
+  (* a run may be said to have moved *)
+  Lemma srun_up P :
+    (forall s, P false s -> P true s) -> forall b s, srun P b s -> srun P true s.
+  Proof.
+    intros UP b s A. destruct A as [b s p | b s s' TR A | b s Z e k AN TR Hk].
+    - apply sr_done. destruct b; auto.
+    - eapply sr_tau; eauto.
+    - eapply sr_ang; eauto.
+  Qed.
+
+  Lemma srun_any P b s :
+    (forall s, P false s -> P true s) -> srun P false s -> srun P b s.
+  Proof. intros UP A. destruct b; [eapply srun_up; eauto | exact A]. Qed.
+
+  (* a run that starts as moved ends as moved *)
+  Lemma srun_true P s :
+    srun P true s -> srun (fun b s' => b = true /\ P b s') true s.
+  Proof.
+    intros A. remember true as b eqn:EQ.
+    induction A as [| ? ? ? TR _ IH | ? ? ? ? ? AN TR _ IH]; subst.
+    - apply sr_done. auto.
+    - eapply sr_tau; eauto.
+    - eapply sr_ang; eauto.
+  Qed.
+
+  (* silent steps first *)
+  Lemma srun_taus P b s s' :
+    (forall s, P false s -> P true s) -> taus s s' -> srun P b s' -> srun P b s.
+  Proof.
+    intros UP TS. revert b. induction TS as [| a c d TR TS IH]; intros b A; [exact A |].
+    eapply sr_tau; [exact TR |]. eapply srun_up; eauto.
+  Qed.
+
+  (* the start replaced by a state with more transitions *)
+  Lemma srun_start P Q b a a' :
+    sub a a' -> (P b a -> Q b a') -> (forall b s, P b s -> Q b s) ->
+    srun P b a -> srun Q b a'.
+  Proof.
+    intros SUB H0 HPQ A. destruct A as [b a p | b a c TR A | b a Z e k AN TR Hk].
+    - apply sr_done. auto.
+    - eapply sr_tau; [apply SUB, TR | eapply srun_mono; eauto].
+    - eapply sr_ang; [exact AN | apply SUB, TR |].
+      intros x. eapply srun_mono; eauto.
+  Qed.
+
+  (* without angelic events, a run is a path *)
+  Lemma srun_taus_inv P b s :
+    (forall Z (e : F Z), ~ ang e) ->
+    srun P b s ->
+    exists b' s', taus s s' /\ P b' s' /\
+             ((s' = s /\ b' = b) \/ (b' = true /\ tausp s s')).
+  Proof.
+    intros NA A. induction A as [b s p | b s s1 TR _ IH | b s Z e k AN _ _ _].
+    - exists b, s. split; [constructor | split; [exact p | now left]].
+    - destruct IH as (b' & s' & TS & p & H). exists b', s'.
+      split; [eapply taus_step; eauto | split; [exact p |]].
+      right. split; [destruct H as [[_ ->] | [-> _]]; reflexivity |].
+      exists s1. auto.
+    - now apply NA in AN.
+  Qed.
+
+End SRun.
+
+#[global] Hint Constructors srun : core.
+
 Section Refinement.
   (* target: [E], [C], [X]; source: [F], [D], [Y] *)
   Context {E F C D : Type -> Type} {X Y : Type}.
   Variable L : lrel E F X Y.
   Variable oom : forall Z, E Z -> Prop.
   Variable ub : forall Z, F Z -> Prop.
+  (* the angelic events of the target and of the source *)
+  Variable angt : forall Z, E Z -> Prop.
+  Variable angs : forall Z, F Z -> Prop.
 
   Definition oom_label (l : @label E X) : Prop :=
     match l with ask e => oom e | _ => False end.
@@ -228,15 +343,32 @@ Section Refinement.
   Definition ub_label (l : @label F Y) : Prop :=
     match l with ask e => ub e | _ => False end.
 
-  (* the source can ask an event of [ub] after silent steps *)
+  Definition angt_label (l : @label E X) : Prop :=
+    match l with ask e => angt e | _ => False end.
+
+  Definition angs_label (l : @label F Y) : Prop :=
+    match l with ask e => angs e | _ => False end.
+
+  (* the source can ask an event of [ub] *)
+  Definition ub_now (s : S F D Y) : Prop :=
+    exists l s2, trans l s s2 /\ ub_label l.
+
+  (* ... after a run *)
   Definition reaches_ub (s : S F D Y) : Prop :=
+    srun angs (fun _ s' => ub_now s') false s.
+
+  (* ... after silent steps: the notion of the reference definition *)
+  Definition reaches_ubp (s : S F D Y) : Prop :=
     exists s1 l s2, taus s s1 /\ trans l s1 s2 /\ ub_label l.
 
-  Lemma reaches_ub_taus s s' : taus s s' -> reaches_ub s' -> reaches_ub s.
+  Lemma reaches_ubp_taus s s' : taus s s' -> reaches_ubp s' -> reaches_ubp s.
   Proof.
     intros TS (s1 & l & s2 & TS' & TR & UB).
     exists s1, l, s2. split; [eapply taus_trans; eauto | auto].
   Qed.
+
+  Lemma ub_now_sub s s0 : sub s s0 -> ub_now s -> ub_now s0.
+  Proof. intros SUB (l & s2 & TR & UB). exists l, s2. auto. Qed.
 
   (* [L] relates [τ] to [τ] only *)
   Lemma L_tau_l l' : L τ l' -> l' = τ.
@@ -250,25 +382,21 @@ Section Refinement.
 
   Lemma reaches_ub_sub s s0 : sub s s0 -> reaches_ub s -> reaches_ub s0.
   Proof.
-    intros SUB (s1 & l & s2 & TS & TR & UB).
-    destruct (taus_trans_sub SUB TS TR) as (s1' & TS' & TR').
-    exists s1', l, s2. auto.
+    intros SUB UB. eapply srun_start; [exact SUB | | | exact UB]; cbn.
+    - now apply ub_now_sub.
+    - auto.
   Qed.
+
+  Lemma reaches_ub_Seq s s0 : Seq s s0 -> reaches_ub s -> reaches_ub s0.
+  Proof. intros EQ. now apply reaches_ub_sub, sub_Seq. Qed.
 
   (* a source that waits for an answer does not reach [ub] *)
   Lemma reaches_ub_passive {Z} (e : F Z) g : ~ reaches_ub (Passive e g).
   Proof.
-    intros (s1 & l & s2 & TS & TR & UB).
-    inversion TS as [| ? a ? TRa TSa]; subst.
-    - apply trans_passive_inv' in TR as (? & _ & ->). exact UB.
-    - apply trans_passive_inv' in TRa as (? & _ & abs). inversion abs.
-  Qed.
-
-  Lemma reaches_ub_Seq s s0 : Seq s s0 -> reaches_ub s -> reaches_ub s0.
-  Proof.
-    intros EQ (s1 & l & s2 & TS & TR & UB).
-    destruct (taus_trans_Seq EQ TS TR) as (s1' & TS' & TR').
-    exists s1', l, s2. auto.
+    intros UB. inversion UB as [? ? (l & s2 & TR & U) | ? ? ? TR | ? ? ? ? ? _ TR]; subst.
+    - apply trans_passive_inv' in TR as (? & _ & ->). exact U.
+    - apply trans_passive_inv' in TR as (? & _ & abs). inversion abs.
+    - apply trans_passive_inv' in TR as (? & _ & abs). inversion abs.
   Qed.
 
 (*|
@@ -277,11 +405,13 @@ The reference definition
 
 [matches o s]: the source [s] accounts for the observation [o] of a
 target.  It has a related observation, or reaches [ub] along the way, or
-[o] ends in an event of [oom].
+[o] ends in an event of [oom].  It does not know of angelic events: with
+them a behaviour is not a sequence of labels, and the simulation below is
+related to it only when there are none.
 |*)
   Program Definition mt : mon (obs E X -> S F D Y -> Prop) :=
     {| body R o s :=
-        reaches_ub s \/
+        reaches_ubp s \/
         match o with
         | ONil => True
         | ODiv => exists s', trans τ s s' /\ R ODiv s'
@@ -308,57 +438,118 @@ target.  It has a related observation, or reaches [ub] along the way, or
 The simulation
 --------------
 
-A silent step of the target is answered by one or more silent steps of the
-source, or by none: the second case is inductive, so it cannot go on
-forever, and a target that diverges silently forces the source to.  A
-visible step is answered by silent steps and a related visible step.
-Either is answered by a source that reaches [ub].
+Each step of the target is answered by a run of the source ([srun]), and
+where the run ends:
 
-The answer of the environment to an event is treated differently: the
-source must be able to receive a related answer, and the continuations
-are related for every related answer, not for one of them.  This is what
-interpretation needs: two related handlers return one related pair of
-answers, of their choosing.  When [L] relates an answer to at most one
-answer (equality, for instance) it is the same as matching the
-transition.
+- a silent step [t -> t']: the source has moved and the simulation goes
+  on, or the simulation goes on inductively.  The inductive case is
+  where the source may stay put; it cannot go on forever, so a target
+  that diverges silently forces the source to move forever.
+- a visible step: the source has a related visible step, which is not an
+  angelic event, or the label is an event of [oom].
+- an angelic event of the target: as for a silent step, for one answer,
+  chosen after the run of the source.  So the angelic choices of the
+  source come first and are "for all", those of the target "there
+  exists".  An angelic event is never matched as a visible step.
+
+A run may also end where the source can ask an event of [ub].
+
+The answer of the environment to an event that is not angelic is treated
+differently: the source must be able to receive a related answer, and
+the continuations are related for every related answer, not for one of
+them.  This is what interpretation needs: two related handlers return
+one related pair of answers, of their choosing.
 |*)
+
+  (* where the run that answers a silent step ends *)
+  Definition lf_tau (R W : S E C X -> S F D Y -> Prop) (t' : S E C X) :
+    bool -> S F D Y -> Prop :=
+    fun b s' => ub_now s' \/ (b = true /\ R t' s') \/ W t' s'.
+
+  (* ... a visible step *)
+  Definition lf_vis (R : S E C X -> S F D Y -> Prop) (l : @label E X)
+    (t' : S E C X) : bool -> S F D Y -> Prop :=
+    fun _ s1 => ub_now s1 \/ oom_label l \/
+             exists l' s2, trans l' s1 s2 /\ L l l' /\ ~ angs_label l' /\ R t' s2.
+
+  (* ... an angelic event *)
+  Definition lf_ang (R W : S E C X -> S F D Y -> Prop) {Z}
+    (k : Z -> ctree E C X) : bool -> S F D Y -> Prop :=
+    fun b s' => ub_now s' \/
+             exists x, (b = true /\ R (Active (k x)) s') \/ W (Active (k x)) s'.
+
+  (* one step of the simulation; [W] is the inductive case *)
+  Definition wsB (R W : S E C X -> S F D Y -> Prop)
+    (t : S E C X) (s : S F D Y) : Prop :=
+    (forall t', trans τ t t' -> srun angs (lf_tau R W t') false s) /\
+    (forall l t', l <> τ -> ~ is_rcv l -> ~ angt_label l -> trans l t t' ->
+             srun angs (lf_vis R l t') false s) /\
+    (forall Z (e : E Z) k, angt e -> trans (ask e) t (Passive e k) ->
+                      srun angs (lf_ang R W k) false s) /\
+    (forall l t', is_rcv l -> trans l t t' ->
+             reaches_ub s \/
+             ((exists l' s2, trans l' s s2 /\ L l l') /\
+              (forall l' s2, trans l' s s2 -> L l l' -> R t' s2))).
+
   #[warnings="-register-all"]
   Inductive wsF (R : S E C X -> S F D Y -> Prop)
     (t : S E C X) (s : S F D Y) : Prop :=
-  | wsF_step :
-      (forall t', trans τ t t' ->
-             reaches_ub s \/
-             (exists s', tausp s s' /\ R t' s') \/
-             wsF R t' s) ->
-      (forall l t', l <> τ -> ~ is_rcv l -> trans l t t' ->
-               reaches_ub s \/
-               oom_label l \/
-               exists l' s1 s2,
-                 taus s s1 /\ trans l' s1 s2 /\ L l l' /\ R t' s2) ->
-      (forall l t', is_rcv l -> trans l t t' ->
-               reaches_ub s \/
-               ((exists l' s2, trans l' s s2 /\ L l l') /\
-                (forall l' s2, trans l' s s2 -> L l l' -> R t' s2))) ->
-      wsF R t s.
+  | wsF_step : wsB R (wsF R) t s -> wsF R t s.
+
+  Lemma wsB_mono (R R' W W' : S E C X -> S F D Y -> Prop) :
+    (forall t s, R t s -> R' t s) -> (forall t s, W t s -> W' t s) ->
+    forall t s, wsB R W t s -> wsB R' W' t s.
+  Proof.
+    intros HR HW t s (Hτ & Hv & Ha & Hr). split; [| split; [| split]].
+    - intros t' TR. eapply srun_mono; [| exact (Hτ t' TR)].
+      intros b s' [u | [[e r] | w]];
+        [now left | right; left; auto | right; right; auto].
+    - intros l t' NT NR NA TR. eapply srun_mono; [| exact (Hv l t' NT NR NA TR)].
+      intros b s1 [u | [o | (l' & s2 & T & HL & NAs & r)]];
+        [now left | right; now left | right; right; eauto 8].
+    - intros Z e k AN TR. eapply srun_mono; [| exact (Ha Z e k AN TR)].
+      intros b s' [u | (x & [[e' r] | w])];
+        [now left | right; exists x; left; auto | right; exists x; right; auto].
+    - intros l t' RCV TR. destruct (Hr l t' RCV TR) as [u | [EX ALL]];
+        [now left | right; split; [exact EX | intros; eauto]].
+  Qed.
+
+  (* induction on the inductive case, through the runs *)
+  Lemma wsF_ind' R (Q : S E C X -> S F D Y -> Prop) :
+    (forall t s, wsB R (fun t s => wsF R t s /\ Q t s) t s -> Q t s) ->
+    forall t s, wsF R t s -> Q t s.
+  Proof.
+    intros H. fix IH 3. intros t s [(Hτ & Hv & Ha & Hr)].
+    apply H. split; [| split; [| split]].
+    - intros t' TR. generalize (Hτ t' TR). generalize false. generalize s.
+      fix G 3. intros s0 b A.
+      destruct A as [b s0 p | b s0 s1 TR1 A' | b s0 Z e k AN TRa Hk].
+      + apply sr_done. destruct p as [u | [r | w]].
+        * now left.
+        * right. now left.
+        * right. right. split; [exact w | exact (IH _ _ w)].
+      + eapply sr_tau; [exact TR1 | exact (G _ _ A')].
+      + eapply sr_ang; [exact AN | exact TRa |]. intros x. exact (G _ _ (Hk x)).
+    - exact Hv.
+    - intros Z e k AN TR. generalize (Ha Z e k AN TR). generalize false.
+      generalize s.
+      fix G 3. intros s0 b A.
+      destruct A as [b s0 p | b s0 s1 TR1 A' | b s0 Z' e' k' AN' TRa Hk].
+      + apply sr_done. destruct p as [u | (x & [r | w])].
+        * now left.
+        * right. exists x. now left.
+        * right. exists x. right. split; [exact w | exact (IH _ _ w)].
+      + eapply sr_tau; [exact TR1 | exact (G _ _ A')].
+      + eapply sr_ang; [exact AN' | exact TRa |]. intros x. exact (G _ _ (Hk x)).
+    - exact Hr.
+  Qed.
 
   Lemma wsF_mono (R R' : S E C X -> S F D Y -> Prop) :
     (forall t s, R t s -> R' t s) ->
     forall t s, wsF R t s -> wsF R' t s.
   Proof.
-    intros HR. fix IH 3. intros t s [Hτ Hv Hr].
-    apply wsF_step.
-    - intros t' TR. destruct (Hτ t' TR) as [? | [(s' & ? & ?) | H]].
-      + now left.
-      + right. left. eauto.
-      + right. right. apply IH, H.
-    - intros l t' NT NR TR.
-      destruct (Hv l t' NT NR TR) as [? | [? | (l' & s1 & s2 & ? & ? & ? & ?)]].
-      + now left.
-      + right. now left.
-      + right. right. eauto 10.
-    - intros l t' RCV TR. destruct (Hr l t' RCV TR) as [? | [EX ALL]].
-      + now left.
-      + right. split; [exact EX | intros; eauto].
+    intros HR. apply wsF_ind'. intros t s B. apply wsF_step.
+    eapply wsB_mono; [exact HR | | exact B]. now intros ? ? [_ ?].
   Qed.
 
   Program Definition ws : mon (S E C X -> S F D Y -> Prop) :=
@@ -374,130 +565,169 @@ transition.
   Proof. intros H. apply (gfp_fp ws). exact H. Qed.
 
   Lemma wsF_ub R t s : reaches_ub s -> wsF R t s.
-  Proof. intros UB. apply wsF_step; intros; now left. Qed.
+  Proof.
+    intros UB. apply wsF_step. split; [| split; [| split]].
+    - intros. eapply srun_mono; [| exact UB]. intros b s' u. now left.
+    - intros. eapply srun_mono; [| exact UB]. intros b s' u. now left.
+    - intros. eapply srun_mono; [| exact UB]. intros b s' u. now left.
+    - intros. now left.
+  Qed.
 
   Lemma wsim_ub t s : reaches_ub s -> wsim t s.
   Proof. intros. now apply wsim_fold, wsF_ub. Qed.
 
 (*|
-Runs of the target
-------------------
+The source may start earlier
+----------------------------
+|*)
+  Lemma lf_tau_up R W t' s : lf_tau R W t' false s -> lf_tau R W t' true s.
+  Proof. intros [u | [[abs _] | w]]; [now left | discriminate | right; now right]. Qed.
+
+  Lemma lf_ang_up R W Z (k : Z -> ctree E C X) s :
+    lf_ang R W k false s -> lf_ang R W k true s.
+  Proof.
+    intros [u | (x & [[abs _] | w])];
+      [now left | discriminate | right; exists x; now right].
+  Qed.
+
+  (* a transition of an answer leaves from a state that waits *)
+  Lemma rcv_active_absurd (t : ctree F D Y) l u :
+    is_rcv l -> trans l (Active t) u -> False.
+  Proof.
+    intros RCV TR. destruct l; try contradiction.
+    now apply trans_rcv_active_inv in TR.
+  Qed.
+
+  Lemma wsF_src_tau R t s s1 : trans τ s s1 -> wsF R t s1 -> wsF R t s.
+  Proof.
+    intros TR [(Hτ & Hv & Ha & Hr)]. apply wsF_step. split; [| split; [| split]].
+    - intros t' T. eapply sr_tau; [exact TR |].
+      eapply srun_up; [apply lf_tau_up | exact (Hτ t' T)].
+    - intros l t' NT NR NA T. eapply sr_tau; [exact TR |].
+      eapply srun_up; [| exact (Hv l t' NT NR NA T)]. auto.
+    - intros Z e k AN T. eapply sr_tau; [exact TR |].
+      eapply srun_up; [apply lf_ang_up | exact (Ha Z e k AN T)].
+    - intros l t' RCV T. destruct (Hr l t' RCV T) as [U | [(l' & s2 & T' & HL) _]].
+      + left. eapply sr_tau; [exact TR |]. eapply srun_up; [| exact U]. auto.
+      + exfalso. destruct (trans_τ_inv TR) as (u & EQ). rewrite EQ in T'.
+        eapply rcv_active_absurd; [eapply L_rcv; eauto | exact T'].
+  Qed.
+
+  Lemma wsF_src_ang R t s Z (e : F Z) k :
+    angs e -> trans (ask e) s (Passive e k) ->
+    (forall x, wsF R t (Active (k x))) -> wsF R t s.
+  Proof.
+    intros AN TR H. apply wsF_step. split; [| split; [| split]].
+    - intros t' T. eapply sr_ang; [exact AN | exact TR |]. intros x.
+      destruct (H x) as [(Hτ & _)].
+      eapply srun_up; [apply lf_tau_up | exact (Hτ t' T)].
+    - intros l t' NT NR NA T. eapply sr_ang; [exact AN | exact TR |]. intros x.
+      destruct (H x) as [(_ & Hv & _)].
+      eapply srun_up; [| exact (Hv l t' NT NR NA T)]. auto.
+    - intros Z' e' k' AN' T. eapply sr_ang; [exact AN | exact TR |]. intros x.
+      destruct (H x) as [(_ & _ & Ha & _)].
+      eapply srun_up; [apply lf_ang_up | exact (Ha Z' e' k' AN' T)].
+    - intros l t' RCV T. left. eapply sr_ang; [exact AN | exact TR |]. intros x.
+      destruct (H x) as [(_ & _ & _ & Hr)].
+      destruct (Hr l t' RCV T) as [U | [(l' & s2 & T' & HL) _]].
+      + eapply srun_up; [| exact U]. auto.
+      + exfalso. eapply rcv_active_absurd; [eapply L_rcv; eauto | exact T'].
+  Qed.
+
+  (* the source runs first *)
+  Lemma wsF_srun_r R t b s :
+    srun angs (fun _ s' => ub_now s' \/ wsF R t s') b s -> wsF R t s.
+  Proof.
+    induction 1 as [b s [u | w] | b s s1 TR _ IH | b s Z e k AN TR _ IH].
+    - apply wsF_ub. apply sr_done. exact u.
+    - exact w.
+    - eapply wsF_src_tau; eauto.
+    - eapply wsF_src_ang; eauto.
+  Qed.
+
+  Lemma wsF_taus_r R t s s' : wsF R t s' -> taus s s' -> wsF R t s.
+  Proof.
+    intros H TS. induction TS as [| a c d TR TS IH]; [exact H |].
+    eapply wsF_src_tau; eauto.
+  Qed.
+
+(*|
+Changing the states
+-------------------
 |*)
 
-  (* a silent step of the target *)
-  Lemma wsim_tau t t' s :
-    wsim t s -> trans τ t t' ->
-    reaches_ub s \/ exists s', taus s s' /\ wsim t' s'.
+  (* a source with more transitions, and no other answer to receive *)
+  Lemma wsF_sub_r_gen R :
+    forall t a, wsF R t a ->
+    forall s, sub a s ->
+         ((exists l u, is_rcv l /\ trans l a u) ->
+          forall l u, is_rcv l -> trans l s u -> trans l a u) ->
+         wsF R t s.
   Proof.
-    intros SIM TR. apply wsim_unfold in SIM. destruct SIM as [Hτ _ _].
-    destruct (Hτ t' TR) as [UB | [(s' & TS & SIM) | SIM]].
-    - now left.
-    - right. exists s'. split; [now apply tausp_taus | exact SIM].
-    - right. exists s. split; [constructor | now apply wsim_fold].
-  Qed.
-
-  Lemma wsim_taus t t' s :
-    taus t t' -> wsim t s ->
-    reaches_ub s \/ exists s', taus s s' /\ wsim t' s'.
-  Proof.
-    intros TS. revert s. induction TS as [t0 | t0 t1 t2 TR TS IH]; intros u SIM.
-    - right. exists u. split; [constructor | exact SIM].
-    - destruct (wsim_tau SIM TR) as [UB | (u1 & TS1 & SIM1)]; [now left |].
-      destruct (IH _ SIM1) as [UB | (u' & TS' & SIM')].
-      + left. eapply reaches_ub_taus; eauto.
-      + right. exists u'. split; [eapply taus_trans; eauto | exact SIM'].
-  Qed.
-
-  (* a visible step of the target *)
-  Lemma wsim_vis t t' s l :
-    wsim t s -> l <> τ -> trans l t t' ->
-    reaches_ub s \/ oom_label l \/
-    exists l' s1 s2, taus s s1 /\ trans l' s1 s2 /\ L l l' /\ wsim t' s2.
-  Proof.
-    intros SIM NT TR. apply wsim_unfold in SIM. destruct SIM as [_ Hv Hr].
-    destruct l as [| Z e | Z e x | x].
-    - now elim NT.
-    - apply Hv; auto.
-    - destruct (Hr (rcv e x) _ I TR) as [UB | [(l' & s2 & TR' & HL) ALL]]; [now left |].
-      right. right. exists l', s, s2. repeat split; auto. exact (ALL _ _ TR' HL).
-    - apply Hv; auto.
-  Qed.
-
-  (* the source may start earlier *)
-  Lemma wsF_taus_r R :
-    forall t s' , wsF R t s' -> forall s, taus s s' -> wsF R t s.
-  Proof.
-    fix IH 3. intros t s' [Hτ Hv Hr] s TS. apply wsF_step.
-    - intros t' TR. destruct (Hτ t' TR) as [UB | [(s2 & TS2 & HR) | H]].
-      + left. eapply reaches_ub_taus; eauto.
-      + right. left. exists s2. split; [eapply taus_tausp; eauto | exact HR].
-      + right. right. exact (IH t' s' H s TS).
-    - intros l t' NT NR TR.
-      destruct (Hv l t' NT NR TR) as [UB | [OOM | (l' & s1 & s2 & TS1 & TR' & HL & HR)]].
-      + left. eapply reaches_ub_taus; eauto.
-      + right. now left.
-      + right. right. exists l', s1, s2. repeat split; auto.
-        eapply taus_trans; eauto.
-    - intros l t' RCV TR.
-      destruct (Hr l t' RCV TR) as [UB | [(l' & s2 & TR' & HL) ALL]].
-      + left. eapply reaches_ub_taus; eauto.
-      + assert (s = s') by (eapply taus_rcv_inv; eauto using L_rcv). subst.
-        right. split; eauto.
+    apply (@wsF_ind' R (fun t a =>
+      forall s, sub a s ->
+           ((exists l u, is_rcv l /\ trans l a u) ->
+            forall l u, is_rcv l -> trans l s u -> trans l a u) ->
+           wsF R t s)).
+    intros t a (Hτ & Hv & Ha & Hr) s SUB HR.
+    apply wsF_step. split; [| split; [| split]].
+    - intros t' T. eapply srun_start; [exact SUB | | | exact (Hτ t' T)].
+      + intros [u | [[abs _] | [w q]]].
+        * left. eapply ub_now_sub; eauto.
+        * discriminate.
+        * right. right. exact (q s SUB HR).
+      + intros b s0 [u | [r | [w _]]];
+          [now left | right; now left | right; now right].
+    - intros l t' NT NR NA T.
+      eapply srun_start; [exact SUB | | | exact (Hv l t' NT NR NA T)].
+      + intros [u | [o | (l' & s2 & T' & HL & NA' & r)]].
+        * left. eapply ub_now_sub; eauto.
+        * right. now left.
+        * right. right. exists l', s2. auto.
+      + auto.
+    - intros Z e k AN T. eapply srun_start; [exact SUB | | | exact (Ha Z e k AN T)].
+      + intros [u | (x & [[abs _] | [w q]])].
+        * left. eapply ub_now_sub; eauto.
+        * discriminate.
+        * right. exists x. right. exact (q s SUB HR).
+      + intros b s0 [u | (x & [r | [w _]])];
+          [now left | right; exists x; now left | right; exists x; now right].
+    - intros l t' RCV T. destruct (Hr l t' RCV T) as [U | [(l' & s2 & T' & HL) ALL]].
+      + left. eapply reaches_ub_sub; eauto.
+      + right. assert (RCV' : is_rcv l') by (eapply L_rcv; eauto). split.
+        * exists l', s2. auto.
+        * intros l'' s3 T'' HL'. apply (ALL l'' s3); [| exact HL'].
+          apply HR; [eauto | eapply L_rcv; eauto | exact T''].
   Qed.
 
   (* the source, up to [Seq] *)
-  Lemma wsF_Seq_r R :
-    forall t s, wsF R t s -> forall s0, Seq s s0 -> wsF R t s0.
+  Lemma wsF_Seq_r R t s s0 : wsF R t s -> Seq s s0 -> wsF R t s0.
   Proof.
-    fix IH 3. intros t s [Hτ Hv Hr] s0 EQ. apply wsF_step.
-    - intros t' TR. destruct (Hτ t' TR) as [UB | [(s' & TP & HR) | H]].
-      + left. eapply reaches_ub_Seq; eauto.
-      + right. left. exists s'. split; [eapply tausp_Seq; eauto | exact HR].
-      + right. right. exact (IH t' s H s0 EQ).
-    - intros l t' NT NR TR.
-      destruct (Hv l t' NT NR TR) as [UB | [OOM | (l' & s1 & s2 & TS & TR' & HL & HR)]].
-      + left. eapply reaches_ub_Seq; eauto.
-      + right. now left.
-      + right. right. destruct (taus_trans_Seq EQ TS TR') as (s1' & TS' & TR'').
-        exists l', s1', s2. auto.
-    - intros l t' RCV TR.
-      destruct (Hr l t' RCV TR) as [UB | [(l' & s2 & TR' & HL) ALL]].
-      + left. eapply reaches_ub_Seq; eauto.
-      + right. split.
-        * exists l', s2. split; [now rewrite <- EQ | exact HL].
-        * intros l'' s3 TR'' HL'. apply (ALL l'' s3); [now rewrite EQ | exact HL'].
+    intros H EQ. eapply wsF_sub_r_gen; [exact H | now apply sub_Seq |].
+    intros _ l u _ TR. now rewrite EQ.
   Qed.
 
   (* a source with more transitions *)
-  Lemma wsF_sub_r R (s' : ctree F D Y) :
-    forall t, wsF R t (Active s') -> forall s, sub (Active s') s -> wsF R t s.
+  Lemma wsF_sub_r R (s' : ctree F D Y) t s :
+    wsF R t (Active s') -> sub (Active s') s -> wsF R t s.
   Proof.
-    fix IH 2. intros t [Hτ Hv Hr] s SUB. apply wsF_step.
-    - intros t' TR. destruct (Hτ t' TR) as [UB | [(s2 & TP & HR) | H]].
-      + left. eapply reaches_ub_sub; eauto.
-      + right. left. exists s2. split; [eapply tausp_sub; eauto | exact HR].
-      + right. right. exact (IH t' H s SUB).
-    - intros l t' NT NR TR.
-      destruct (Hv l t' NT NR TR) as [UB | [OOM | (l' & s1 & s2 & TS & TR' & HL & HR)]].
-      + left. eapply reaches_ub_sub; eauto.
-      + right. now left.
-      + right. right. destruct (taus_trans_sub SUB TS TR') as (s1' & TS' & TR'').
-        exists l', s1', s2. auto.
-    - intros l t' RCV TR.
-      destruct (Hr l t' RCV TR) as [UB | [(l' & s2 & TR' & HL) _]].
-      + left. eapply reaches_ub_sub; eauto.
-      + exfalso. destruct l; try contradiction. dependent destruction HL.
-        now apply trans_rcv_active_inv in TR'.
+    intros H SUB. eapply wsF_sub_r_gen; [exact H | exact SUB |].
+    intros (l & u & RCV & TR). exfalso. eapply rcv_active_absurd; eauto.
   Qed.
 
   (* a target with fewer transitions *)
   Lemma wsF_sub_l R t t' r : sub t' t -> wsF R t r -> wsF R t' r.
   Proof.
-    intros SUB [Hτ Hv Hr]. apply wsF_step.
-    - intros u TR. exact (Hτ u (SUB _ _ TR)).
-    - intros l u NT NR TR. exact (Hv l u NT NR (SUB _ _ TR)).
-    - intros l u RCV TR. exact (Hr l u RCV (SUB _ _ TR)).
+    intros SUB [(Hτ & Hv & Ha & Hr)]. apply wsF_step. split; [| split; [| split]].
+    - intros u T. exact (Hτ u (SUB _ _ T)).
+    - intros l u NT NR NA T. exact (Hv l u NT NR NA (SUB _ _ T)).
+    - intros Z e k AN T. exact (Ha Z e k AN (SUB _ _ T)).
+    - intros l u RCV T. exact (Hr l u RCV (SUB _ _ T)).
   Qed.
+
+  (* the target, up to [Seq] *)
+  Lemma wsF_Seq_l R t t' r : Seq t t' -> wsF R t r -> wsF R t' r.
+  Proof. intros EQ. apply wsF_sub_l, sub_Seq. now symmetry. Qed.
 
   Lemma wsim_Seq_r t s s0 : Seq s s0 -> wsim t s -> wsim t s0.
   Proof.
@@ -505,22 +735,30 @@ Runs of the target
     now apply wsim_unfold.
   Qed.
 
+  Lemma wsim_taus_r t s s' : wsim t s' -> taus s s' -> wsim t s.
+  Proof.
+    intros SIM TS. apply wsim_fold. eapply wsF_taus_r; [| exact TS].
+    now apply wsim_unfold.
+  Qed.
+
   (* a target that can only run out of memory: after finitely many silent
-     steps, every visible step is an event of [oom] *)
+     steps, every visible step is an event of [oom], and not angelic *)
   Inductive ooms (t : S E C X) : Prop :=
   | ooms_step :
       (forall t', trans τ t t' -> ooms t') ->
-      (forall l t', l <> τ -> trans l t t' -> oom_label l) ->
+      (forall l t', l <> τ -> trans l t t' -> oom_label l /\ ~ angt_label l) ->
       ooms t.
 
   Lemma wsF_ooms R t s : ooms t -> wsF R t s.
   Proof.
-    induction 1 as [t Hτ IH Hv]. apply wsF_step.
-    - intros t' TR. right. right. now apply IH.
-    - intros l t' NT NR TR. right. left. eauto.
+    induction 1 as [t Hτ IH Hv]. apply wsF_step. split; [| split; [| split]].
+    - intros t' TR. apply sr_done. right. right. now apply IH.
+    - intros l t' NT NR NA TR. apply sr_done. right. left. now apply (Hv l t').
+    - intros Z e k AN TR.
+      destruct (Hv (ask e) _ ltac:(discriminate) TR) as [_ NA]. now elim NA.
     - intros l t' RCV TR. exfalso.
       assert (NT : l <> τ) by (intros ->; exact RCV).
-      specialize (Hv _ _ NT TR). destruct l; contradiction.
+      destruct (Hv _ _ NT TR) as [O _]. destruct l; contradiction.
   Qed.
 
   Lemma ooms_Seq t t' : Seq t t' -> ooms t -> ooms t'.
@@ -531,124 +769,185 @@ Runs of the target
     - intros l u NT TR. rewrite <- EQ in TR. eauto.
   Qed.
 
-  (* the challenges of a target, moved along [Seq] *)
-  Lemma wsF_Seq_l R t t' r : Seq t t' -> wsF R t r -> wsF R t' r.
+  (* a target with no transition refines everything *)
+  Lemma wsim_is_stuck t s : is_stuck t -> wsim t s.
   Proof.
-    intros EQ [Hτ Hv Hr]. apply wsF_step.
-    - intros u TR. rewrite <- EQ in TR. exact (Hτ u TR).
-    - intros l u NT NR TR. rewrite <- EQ in TR. exact (Hv l u NT NR TR).
-    - intros l u RCV TR. rewrite <- EQ in TR. exact (Hr l u RCV TR).
-  Qed.
-
-  Lemma wsim_taus_r t s s' : wsim t s' -> taus s s' -> wsim t s.
-  Proof.
-    intros SIM TS. apply wsim_fold. eapply wsF_taus_r; [| exact TS].
-    now apply wsim_unfold.
-  Qed.
-
-  (* the target may be further on *)
-  Lemma wsim_taus_l t t' s :
-    wsim t s -> taus t t' -> reaches_ub s \/ wsim t' s.
-  Proof.
-    intros SIM TT. destruct (wsim_taus TT SIM) as [UB | (s' & TS & SIM')].
-    - now left.
-    - right. eapply wsim_taus_r; eauto.
+    intros ST. apply wsim_fold, wsF_step.
+    split; [| split; [| split]]; intros; exfalso; eapply ST; eauto.
   Qed.
 
 (*|
-Soundness
----------
+Without angelic events
+----------------------
+
+The simulation is then sound for the reference definition, and contains
+strong simulation.
 |*)
+  Section NoAngels.
+    Hypothesis NAt : forall Z (e : E Z), ~ angt e.
+    Hypothesis NAs : forall Z (e : F Z), ~ angs e.
 
-  (* a target that diverges silently makes the source move *)
-  Lemma wsF_div :
-    forall t s, wsF wsim t s -> has_obs ODiv t ->
-           reaches_ub s \/
-           exists t' s', has_obs ODiv t' /\ tausp s s' /\ wsim t' s'.
-  Proof.
-    fix IH 3. intros t s [Hτ _ _] HO.
-    apply (gfp_pfp hobs) in HO. destruct HO as (t' & TR & HO').
-    destruct (Hτ t' TR) as [UB | [(s' & TS & SIM) | H]].
-    - now left.
-    - right. exists t', s'. auto.
-    - exact (IH t' s H HO').
-  Qed.
+    Lemma reaches_ub_path s : reaches_ub s -> reaches_ubp s.
+    Proof.
+      intros UB. apply (srun_taus_inv NAs) in UB
+        as (b' & s' & TS & (l & s2 & TR & U) & _).
+      exists s', l, s2. auto.
+    Qed.
 
-  Theorem wsim_tref t s : wsim t s -> tref t s.
-  Proof.
-    intros SIM o HO.
-    assert (INV : exists t s0, taus s s0 /\ wsim t s0 /\ has_obs o t)
-      by (exists t, s; auto).
-    clear t SIM HO. revert o s INV. unfold matches. coinduction R CIH.
-    intros o s (t & s0 & TS & SIM & HO).
-    apply (gfp_pfp hobs) in HO. cbn. destruct o as [| | l o'].
-    - now right.
-    - (* divergence *)
-      destruct HO as (t' & TR & HO').
-      assert (HO : has_obs ODiv t).
-      { apply (gfp_fp hobs). cbn. eauto. }
-      clear t' TR HO'.
-      inversion TS as [| ? sa ? TRa TSa]; subst.
-      + apply wsim_unfold in SIM.
-        destruct (wsF_div SIM HO) as [UB | (t' & s' & HO' & (sa & TRa & TSa) & SIM')].
-        * now left.
-        * right. exists sa. split; [exact TRa |].
-          apply CIH. exists t', s'. auto.
-      + right. exists sa. split; [exact TRa |].
-        apply CIH. exists t, s0. auto.
-    - destruct HO as (NT & t1 & t2 & TT & TR & HO').
-      destruct (wsim_taus TT SIM) as [UB | (s1 & TS1 & SIM1)].
-      { left. eapply reaches_ub_taus; eauto. }
-      destruct (wsim_vis SIM1 NT TR)
-        as [UB | [OOM | (l' & s2 & s3 & TS2 & TR' & HL & SIM2)]].
-      + left. eapply reaches_ub_taus; [| exact UB].
-        eapply taus_trans; eauto.
-      + right. now left.
-      + right. right. exists l', s2, s3. repeat split; auto.
-        * eapply taus_trans; [exact TS |]. eapply taus_trans; eauto.
-        * apply CIH. exists t2, s3. auto.
-  Qed.
+    (* a silent step of the target *)
+    Lemma wsim_tau t t' s :
+      wsim t s -> trans τ t t' ->
+      reaches_ubp s \/ exists s', taus s s' /\ wsim t' s'.
+    Proof.
+      intros SIM TR. apply wsim_unfold in SIM. destruct SIM as [(Hτ & _)].
+      destruct (srun_taus_inv NAs (Hτ t' TR))
+        as (b' & s' & TS & [(l & s2 & T & U) | [[_ r] | w]] & _).
+      - left. exists s', l, s2. auto.
+      - right. eauto.
+      - right. exists s'. split; [exact TS | now apply wsim_fold].
+    Qed.
 
-(*|
-Strong simulation is a special case
------------------------------------
-|*)
-  Lemma ssim_wsim
-    (L_fun : forall l l1 l2, is_rcv l -> L l l1 -> L l l2 -> l1 = l2) t s :
-    ssim L t s -> wsim t s.
-  Proof.
-    revert t s. unfold wsim. coinduction R CIH. intros t s SIM.
-    apply (gfp_pfp (ss L)) in SIM. cbn in SIM. cbn. apply wsF_step.
-    - intros t' TR. right. left.
-      destruct (SIM _ _ TR) as (l' & s' & TR' & SIM' & HL).
-      apply L_tau_l in HL. subst.
-      exists s'. split; [exists s'; split; [exact TR' | constructor] |].
-      now apply CIH.
-    - intros l t' NT NR TR. right. right.
-      destruct (SIM _ _ TR) as (l' & s' & TR' & SIM' & HL).
-      exists l', s, s'. repeat split; auto.
-    - intros l t' RCV TR. right.
-      destruct (SIM _ _ TR) as (l' & s' & TR' & SIM' & HL).
-      split; [eauto |].
-      intros l'' s2 TR'' HL'. assert (l'' = l') by eauto. subst.
-      assert (EQ : Seq s' s2) by (eapply trans_rcv_det; eauto using L_rcv).
-      apply CIH. now rewrite <- EQ.
-  Qed.
+    Lemma wsim_taus t t' s :
+      taus t t' -> wsim t s ->
+      reaches_ubp s \/ exists s', taus s s' /\ wsim t' s'.
+    Proof.
+      intros TS. revert s. induction TS as [t0 | t0 t1 t2 TR TS IH]; intros u SIM.
+      - right. exists u. split; [constructor | exact SIM].
+      - destruct (wsim_tau SIM TR) as [UB | (u1 & TS1 & SIM1)]; [now left |].
+        destruct (IH _ SIM1) as [UB | (u' & TS' & SIM')].
+        + left. eapply reaches_ubp_taus; eauto.
+        + right. exists u'. split; [eapply taus_trans; eauto | exact SIM'].
+    Qed.
+
+    (* a visible step of the target *)
+    Lemma wsim_vis t t' s l :
+      wsim t s -> l <> τ -> trans l t t' ->
+      reaches_ubp s \/ oom_label l \/
+      exists l' s1 s2, taus s s1 /\ trans l' s1 s2 /\ L l l' /\ wsim t' s2.
+    Proof.
+      intros SIM NT TR. apply wsim_unfold in SIM. destruct SIM as [(_ & Hv & _ & Hr)].
+      assert (VIS : ~ is_rcv l -> ~ angt_label l ->
+                    reaches_ubp s \/ oom_label l \/
+                    exists l' s1 s2, taus s s1 /\ trans l' s1 s2 /\ L l l' /\ wsim t' s2).
+      { intros NR NA.
+        destruct (srun_taus_inv NAs (Hv l t' NT NR NA TR))
+          as (b' & s' & TS & [(l0 & s2 & T & U) | [o | (l' & s2 & T & HL & _ & r)]] & _).
+        - left. exists s', l0, s2. auto.
+        - right. now left.
+        - right. right. exists l', s', s2. auto. }
+      destruct l as [| Z e | Z e x | x].
+      - now elim NT.
+      - apply VIS; [auto | apply NAt].
+      - destruct (Hr (rcv e x) _ I TR) as [UB | [(l' & s2 & TR' & HL) ALL]].
+        + left. now apply reaches_ub_path.
+        + right. right. exists l', s, s2. repeat split; auto. exact (ALL _ _ TR' HL).
+      - apply VIS; auto.
+    Qed.
+
+    (* the target may be further on *)
+    Lemma wsim_taus_l t t' s :
+      wsim t s -> taus t t' -> reaches_ubp s \/ wsim t' s.
+    Proof.
+      intros SIM TT. destruct (wsim_taus TT SIM) as [UB | (s' & TS & SIM')].
+      - now left.
+      - right. eapply wsim_taus_r; eauto.
+    Qed.
+
+    (* a target that diverges silently makes the source move *)
+    Lemma wsF_div :
+      forall t s, wsF wsim t s -> has_obs ODiv t ->
+             reaches_ubp s \/
+             exists t' s', has_obs ODiv t' /\ tausp s s' /\ wsim t' s'.
+    Proof.
+      apply (@wsF_ind' wsim (fun t s => has_obs ODiv t ->
+             reaches_ubp s \/
+             exists t' s', has_obs ODiv t' /\ tausp s s' /\ wsim t' s')).
+      intros t s (Hτ & _) HO.
+      apply (gfp_pfp hobs) in HO. destruct HO as (t' & TR & HO').
+      destruct (srun_taus_inv NAs (Hτ t' TR))
+        as (b' & s' & TS & [(l & s2 & T & U) | [[-> r] | [w q]]] & H).
+      - left. exists s', l, s2. auto.
+      - right. exists t', s'. destruct H as [[_ abs] | [_ TP]]; [discriminate |].
+        auto.
+      - destruct H as [[-> _] | [_ TP]]; [exact (q HO') |].
+        right. exists t', s'. split; [exact HO' | split; [exact TP |]].
+        now apply wsim_fold.
+    Qed.
+
+    Theorem wsim_tref t s : wsim t s -> tref t s.
+    Proof.
+      intros SIM o HO.
+      assert (INV : exists t s0, taus s s0 /\ wsim t s0 /\ has_obs o t)
+        by (exists t, s; auto).
+      clear t SIM HO. revert o s INV. unfold matches. coinduction R CIH.
+      intros o s (t & s0 & TS & SIM & HO).
+      apply (gfp_pfp hobs) in HO. cbn. destruct o as [| | l o'].
+      - now right.
+      - (* divergence *)
+        destruct HO as (t' & TR & HO').
+        assert (HO : has_obs ODiv t).
+        { apply (gfp_fp hobs). cbn. eauto. }
+        clear t' TR HO'.
+        inversion TS as [| ? sa ? TRa TSa]; subst.
+        + apply wsim_unfold in SIM.
+          destruct (wsF_div SIM HO) as [UB | (t' & s' & HO' & (sa & TRa & TSa) & SIM')].
+          * now left.
+          * right. exists sa. split; [exact TRa |].
+            apply CIH. exists t', s'. auto.
+        + right. exists sa. split; [exact TRa |].
+          apply CIH. exists t, s0. auto.
+      - destruct HO as (NT & t1 & t2 & TT & TR & HO').
+        destruct (wsim_taus TT SIM) as [UB | (s1 & TS1 & SIM1)].
+        { left. eapply reaches_ubp_taus; eauto. }
+        destruct (wsim_vis SIM1 NT TR)
+          as [UB | [OOM | (l' & s2 & s3 & TS2 & TR' & HL & SIM2)]].
+        + left. eapply reaches_ubp_taus; [| exact UB].
+          eapply taus_trans; eauto.
+        + right. now left.
+        + right. right. exists l', s2, s3. repeat split; auto.
+          * eapply taus_trans; [exact TS |]. eapply taus_trans; eauto.
+          * apply CIH. exists t2, s3. auto.
+    Qed.
+
+    (* strong simulation is a special case *)
+    Lemma ssim_wsim
+      (L_fun : forall l l1 l2, is_rcv l -> L l l1 -> L l l2 -> l1 = l2) t s :
+      ssim L t s -> wsim t s.
+    Proof.
+      revert t s. unfold wsim. coinduction R CIH. intros t s SIM.
+      apply (gfp_pfp (ss L)) in SIM. cbn in SIM. cbn. apply wsF_step.
+      split; [| split; [| split]].
+      - intros t' TR.
+        destruct (SIM _ _ TR) as (l' & s' & TR' & SIM' & HL).
+        apply L_tau_l in HL. subst.
+        eapply sr_tau; [exact TR' |]. apply sr_done. right. left.
+        split; [reflexivity | now apply CIH].
+      - intros l t' NT NR NA TR.
+        destruct (SIM _ _ TR) as (l' & s' & TR' & SIM' & HL).
+        apply sr_done. right. right. exists l', s'.
+        split; [exact TR' | split; [exact HL | split; [| now apply CIH]]].
+        destruct l'; cbn; auto.
+      - intros Z e k AN TR. now apply NAt in AN.
+      - intros l t' RCV TR. right.
+        destruct (SIM _ _ TR) as (l' & s' & TR' & SIM' & HL).
+        split; [eauto |].
+        intros l'' s2 TR'' HL'. assert (l'' = l') by eauto. subst.
+        assert (EQ : Seq s' s2) by (eapply trans_rcv_det; eauto using L_rcv).
+        apply CIH. now rewrite <- EQ.
+    Qed.
+
+  End NoAngels.
 
 (*|
 Checks on the definitions
 -------------------------
 
-A target with no transition refines everything, and so does any target
-once the source reaches [ub] ([wsim_ub]).  The reference definition is not
-vacuous: a value does not refine a source with no behaviour, and a target
-that runs forever silently does not refine a source that returns.
+A target with no transition refines everything ([wsim_is_stuck]), and so
+does any target once the source reaches [ub] ([wsim_ub]).  The reference
+definition is not vacuous: a value does not refine a source with no
+behaviour, and a target that runs forever silently does not refine a
+source that returns.
 |*)
-  Lemma wsim_is_stuck t s : is_stuck t -> wsim t s.
-  Proof.
-    intros ST. apply wsim_fold, wsF_step; intros; exfalso; eapply ST; eauto.
-  Qed.
-
   Lemma taus_stuck_inv (s : S F D Y) : taus (Active Stuck) s -> s = Active Stuck.
   Proof.
     inversion 1 as [| ? ? ? TR]; subst; [reflexivity |].
@@ -698,18 +997,20 @@ End Refinement.
 Preorder
 --------
 
-For one signature of events and one type of values.  The cuts must agree
-with the label relation: it reflects [oom] and preserves [ub], and no
-event is both.  (An event that is both would let [t] refine [s] because
-[s] reaches it, and [s] refine [r] because [s] asks it, with [t] and [r]
-unrelated.)  [Leq] satisfies this for any cuts that are disjoint.
+For one signature of events, one type of values and one set of angelic
+events.  The cuts must agree with the label relation: it reflects [oom]
+and preserves [ub], and no event is both.  (An event that is both would
+let [t] refine [s] because [s] reaches it, and [s] refine [r] because
+[s] asks it, with [t] and [r] unrelated.)  An event of [ub] is not
+angelic.  [Leq] satisfies this for any cuts that are disjoint.
 |*)
 Section Preorder.
   Context {E : Type -> Type} {X : Type}.
   Variable L : lrel E E X X.
-  Variable oom ub : forall Z, E Z -> Prop.
+  Variable oom ub ang : forall Z, E Z -> Prop.
 
-  Abbreviation wsim' := (wsim L oom ub).
+  Abbreviation wsim' := (wsim L oom ub ang ang).
+  Abbreviation wsF' := (wsF L oom ub ang ang).
 
   (* an answer is related to at most one answer *)
   Hypothesis L_fun : forall l l1 l2, is_rcv l -> L l l1 -> L l l2 -> l1 = l2.
@@ -717,11 +1018,15 @@ Section Preorder.
   Lemma wsim_Seq {C} {LR : Reflexive L} (t s : S E C X) : Seq t s -> wsim' t s.
   Proof.
     revert t s. unfold wsim. coinduction R CIH. intros t s EQ. cbn.
-    apply wsF_step.
-    - intros t' TR. right. left. exists t'. rewrite EQ in TR.
-      split; [exists t'; split; [exact TR | constructor] | now apply CIH].
-    - intros l t' NT NR TR. right. right. rewrite EQ in TR.
-      exists l, s, t'. repeat split; auto.
+    apply wsF_step. split; [| split; [| split]].
+    - intros t' TR. rewrite EQ in TR. eapply sr_tau; [exact TR |].
+      apply sr_done. right. left. split; [reflexivity | now apply CIH].
+    - intros l t' NT NR NA TR. rewrite EQ in TR. apply sr_done. right. right.
+      exists l, t'.
+      split; [exact TR | split; [reflexivity | split; [exact NA | now apply CIH]]].
+    - intros Z e k AN TR. rewrite EQ in TR. eapply sr_ang; [exact AN | exact TR |].
+      intros x. apply sr_done. right. exists x. left.
+      split; [reflexivity | now apply CIH].
     - intros l t' RCV TR. right. rewrite EQ in TR. split; [eauto |].
       intros l' s2 TR' HL. assert (l' = l) by (symmetry; eauto). subst.
       apply CIH. eapply trans_rcv_det; eauto.
@@ -733,18 +1038,58 @@ Section Preorder.
   Hypothesis L_oom : forall l l', L l l' -> oom_label oom l' -> oom_label oom l.
   Hypothesis L_ub : forall l l', L l l' -> ub_label ub l -> ub_label ub l'.
   Hypothesis ub_not_oom : forall l, ub_label (Y := X) ub l -> ~ oom_label oom l.
+  Hypothesis ub_not_ang : forall l, ub_label (Y := X) ub l -> ~ angt_label ang l.
+
+  Lemma L_rcv_r (l l' : @label E X) : L l l' -> is_rcv l' -> is_rcv l.
+  Proof. intros HL RCV. destruct l'; try contradiction. now inversion HL. Qed.
+
+  (* a run of the middle state, followed by the source *)
+  Lemma push_gen {C D} (P : bool -> S E C X -> Prop) :
+    forall bs s, srun ang P bs s ->
+    forall b (r : S E D X), wsim' s r ->
+    srun ang (fun _ r' => ub_now ub r' \/ exists bs' s', P bs' s' /\ wsim' s' r') b r.
+  Proof.
+    induction 1 as [bs s p | bs s s1 TR _ IH | bs s Z e k AN TR _ IH];
+      intros b r SIM.
+    - apply sr_done. right. eauto.
+    - apply wsim_unfold in SIM. destruct SIM as [(Hτ & _)].
+      eapply srun_bind;
+        [eapply srun_any; [| exact (Hτ s1 TR)]; intros ?; apply lf_tau_up |].
+      intros b' r' [u | [[_ w] | w]].
+      + apply sr_done. now left.
+      + now apply IH.
+      + now apply IH, wsim_fold.
+    - apply wsim_unfold in SIM. destruct SIM as [(_ & _ & Ha & _)].
+      eapply srun_bind;
+        [eapply srun_any; [| exact (Ha Z e k AN TR)]; intros ?; apply lf_ang_up |].
+      intros b' r' [u | (x & [[_ w] | w])].
+      + apply sr_done. now left.
+      + now apply (IH x).
+      + apply (IH x). now apply wsim_fold.
+  Qed.
 
   (* [ub] goes up the simulation *)
-  Lemma reaches_ub_wsim {C D} (s : S E C X) (r : S E D X) :
-    wsim' s r -> reaches_ub ub s -> reaches_ub ub r.
+  Lemma ub_now_wsim {C D} (s : S E C X) (r : S E D X) :
+    wsim' s r -> ub_now ub s -> reaches_ub ub ang r.
   Proof.
-    intros SIM (s1 & l & s2 & TS & TR & UB).
-    destruct (wsim_taus TS SIM) as [? | (r1 & TR1 & SIM1)]; [assumption |].
-    assert (NT : l <> τ) by (intros ->; exact UB).
-    destruct (wsim_vis SIM1 NT TR) as [UB' | [OOM | (l' & r2 & r3 & TS2 & TR' & HL & _)]].
-    - eapply reaches_ub_taus; eauto.
-    - now apply ub_not_oom in UB.
-    - exists r2, l', r3. repeat split; eauto using taus_trans.
+    intros SIM (l & s2 & TR & UB).
+    destruct l as [| Z e | |]; try contradiction.
+    apply wsim_unfold in SIM. destruct SIM as [(_ & Hv & _)].
+    eapply srun_mono;
+      [| exact (Hv (ask e) s2 ltac:(discriminate) (fun F : False => F)
+                  (ub_not_ang (ask e) UB) TR)].
+    intros b r' [u | [o | (l' & r2 & T & HL & _ & _)]].
+    - exact u.
+    - now apply (ub_not_oom (ask e) UB) in o.
+    - exists l', r2. split; [exact T | exact (L_ub HL UB)].
+  Qed.
+
+  Lemma reaches_ub_wsim {C D} (s : S E C X) (r : S E D X) :
+    wsim' s r -> reaches_ub ub ang s -> reaches_ub ub ang r.
+  Proof.
+    intros SIM UB. eapply srun_bind; [exact (push_gen UB false SIM) |].
+    intros b' r' [u | (bs' & s' & u & SIM')]; [apply sr_done; exact u |].
+    eapply srun_any; [auto | exact (ub_now_wsim SIM' u)].
   Qed.
 
   Section Trans.
@@ -753,38 +1098,134 @@ Section Preorder.
     Let Rc (t : S E C1 X) (r : S E C3 X) : Prop :=
           exists s : S E C2 X, wsim' t s /\ wsim' s r.
 
-    Lemma wsF_trans :
-      forall (s : S E C2 X) (r : S E C3 X), wsF L oom ub wsim' s r ->
-      forall (t : S E C1 X), wsF L oom ub wsim' t s -> wsF L oom ub Rc t r.
+    (* what is proved by induction on the simulation of [s] by [r]: the
+       composition, and that [r] follows the runs of [s] *)
+    Let outp (s : S E C2 X) (r : S E C3 X) : Prop :=
+          forall t : S E C1 X, wsF' wsim' t s -> wsF' Rc t r.
+
+    (* where [r] is when a run of [s] ends in [s']: [r] has moved, or
+       neither has, or only [s] has and the induction applies to [s'] *)
+    Let pleaf (P : bool -> S E C2 X -> Prop) (bs : bool) (s : S E C2 X)
+      (r : S E C3 X) : bool -> S E C3 X -> Prop :=
+          fun br r' =>
+            ub_now ub r' \/
+            exists bs' s', P bs' s' /\ wsim' s' r' /\
+                      (br = true \/ (bs' = bs /\ s' = s /\ r' = r) \/
+                       (bs' = true /\ outp s' r')).
+
+    Let pushp (s : S E C2 X) (r : S E C3 X) : Prop :=
+          forall (P : bool -> S E C2 X -> Prop) bs,
+            srun ang P bs s -> srun ang (pleaf P bs s r) false r.
+
+    Lemma pleaf_up P bs s r r' : pleaf P bs s r false r' -> pleaf P bs s r true r'.
     Proof.
-      fix OUT 3. intros s r D23.
-      assert (SIM23 : wsim' s r) by now apply wsim_fold.
-      destruct D23 as [Gτ Gv Gr].
-      fix IN 2. intros t [Hτ Hv Hr]. apply wsF_step.
-      - intros t' TR. destruct (Hτ t' TR) as [UB | [(s' & (s1 & TR1 & TS1) & SIM) | H]].
-        + left. eapply reaches_ub_wsim; eauto.
-        + destruct (Gτ s1 TR1) as [UB | [(r1 & TP & SIM1) | D23']].
+      intros [u | (bs' & s' & p & w & _)]; [now left | right].
+      exists bs', s'. auto.
+    Qed.
+
+    Lemma push_step s r :
+      wsB L oom ub ang ang wsim'
+        (fun s r => wsF' wsim' s r /\ (outp s r /\ pushp s r)) s r ->
+      wsim' s r -> pushp s r.
+    Proof.
+      intros (Gτ & _ & Ga & _) SIM P bs A.
+      assert (CONT : forall s1, srun ang P true s1 ->
+                forall br r',
+                  (br = true /\ wsim' s1 r') \/
+                  (wsF' wsim' s1 r' /\ (outp s1 r' /\ pushp s1 r')) ->
+                  srun ang (pleaf P bs s r) br r').
+      { intros s1 A1 br r' [[-> w] | (w & o & pp)].
+        - eapply srun_mono; [| apply srun_true; exact (push_gen A1 true w)].
+          intros b0 r0 [-> [u | (bs' & s' & p & w')]]; [now left | right].
+          exists bs', s'. auto.
+        - eapply srun_mono;
+            [| eapply srun_any; [| exact (pp P true A1)]; intros ?; apply pleaf_up].
+          intros b0 r0 [u | (bs' & s' & p & w' & [e | [(e1 & e2 & e3) | (e1 & o')]])];
+            [now left | right; exists bs', s' ..].
+          + auto.
+          + subst. split; [exact p | split; [exact w' |]]. right. right. auto.
+          + split; [exact p | split; [exact w' |]]. right. right. auto. }
+      destruct A as [bs s p | bs s s1 TR A1 | bs s Z e k AN TR Hk].
+      - apply sr_done. right. exists bs, s.
+        split; [exact p | split; [exact SIM |]]. right. left. auto.
+      - eapply srun_bind; [exact (Gτ s1 TR) |].
+        intros br r' [u | [[e w] | w]].
+        + apply sr_done. now left.
+        + apply (CONT _ A1); auto.
+        + apply (CONT _ A1); auto.
+      - eapply srun_bind; [exact (Ga Z e k AN TR) |].
+        intros br r' [u | (x & [[e' w] | w])].
+        + apply sr_done. now left.
+        + apply (CONT _ (Hk x)); auto.
+        + apply (CONT _ (Hk x)); auto.
+    Qed.
+
+    Lemma trans_core :
+      forall (s : S E C2 X) (r : S E C3 X), wsF' wsim' s r -> outp s r /\ pushp s r.
+    Proof.
+      apply (@wsF_ind' _ _ _ _ _ _ L oom ub ang ang wsim'
+               (fun s r => outp s r /\ pushp s r)).
+      intros s r B.
+      assert (SIM : wsim' s r).
+      { apply wsim_fold, wsF_step. eapply wsB_mono; [| | exact B]; [auto |].
+        now intros ? ? [? _]. }
+      assert (PP : pushp s r) by (eapply push_step; eauto).
+      split; [| exact PP].
+      destruct B as (_ & _ & _ & Gr).
+      enough (H : forall (t : S E C1 X) a, wsF' wsim' t a -> a = s -> wsF' Rc t r)
+        by (intros t D12; exact (H t s D12 eq_refl)).
+      apply (@wsF_ind' _ _ _ _ _ _ L oom ub ang ang wsim'
+               (fun (t : S E C1 X) a => a = s -> wsF' Rc t r)).
+      intros t a (Hτ & Hv & Ha & Hr) ->.
+      apply wsF_step. split; [| split; [| split]].
+      - intros t' TR. eapply srun_bind; [exact (PP _ _ (Hτ t' TR)) |].
+        intros br r' [u | (bs' & s' & p & w & opt)]; [apply sr_done; now left |].
+        destruct p as [u | [[e1 w1] | [w1 q]]].
+        + eapply srun_any; [apply lf_tau_up |].
+          eapply srun_mono; [| exact (ub_now_wsim w u)]. intros ? ? u'. now left.
+        + apply sr_done. destruct opt as [-> | [(e2 & _) | (_ & o)]].
+          * right. left. split; [reflexivity | exists s'; auto].
+          * subst. discriminate.
+          * right. right. apply o. now apply wsim_unfold.
+        + apply sr_done. destruct opt as [-> | [(_ & -> & ->) | (_ & o)]].
+          * right. left. split; [reflexivity |]. exists s'.
+            split; [now apply wsim_fold | exact w].
+          * right. right. exact (q eq_refl).
+          * right. right. exact (o _ w1).
+      - intros l t' NT NR NA TR.
+        eapply srun_bind; [exact (PP _ _ (Hv l t' NT NR NA TR)) |].
+        intros br r' [u | (bs' & s' & p & w & _)]; [apply sr_done; now left |].
+        destruct p as [u | [o | (l' & s2 & T & HL & NA' & w1)]].
+        + eapply srun_any; [auto |].
+          eapply srun_mono; [| exact (ub_now_wsim w u)]. intros ? ? u'. now left.
+        + apply sr_done. right. now left.
+        + apply wsim_unfold in w. destruct w as [(_ & Gv & _)].
+          eapply srun_any; [auto |].
+          eapply srun_mono;
+            [| exact (Gv l' s2 (L_not_tau HL NT)
+                        (fun R' => NR (L_rcv_r HL R')) NA' T)].
+          intros b0 r0 [u | [o | (l'' & r2 & T' & HL' & NA'' & w2)]].
           * now left.
-          * destruct (wsim_taus_l SIM1 TS1) as [UB | SIM1'].
-            -- left. eapply reaches_ub_taus; [apply tausp_taus |]; eauto.
-            -- right. left. exists r1. split; [exact TP |]. exists s'. auto.
-          * right. right. apply (OUT s1 r D23' t').
-            apply wsim_unfold. eapply wsim_taus_r; eauto.
-        + right. right. exact (IN t' H).
-      - intros l t' NT NR TR.
-        destruct (Hv l t' NT NR TR) as [UB | [OOM | (l' & s1 & s2 & TS1 & TR' & HL & SIM)]].
-        + left. eapply reaches_ub_wsim; eauto.
-        + right. now left.
-        + destruct (wsim_taus TS1 SIM23) as [UB | (r1 & TR1 & SIM1)]; [now left |].
-          assert (NT' : l' <> τ) by (eapply L_not_tau; eauto).
-          destruct (wsim_vis SIM1 NT' TR')
-            as [UB | [OOM | (l'' & r2 & r3 & TS2 & TR'' & HL' & SIM2)]].
-          * left. eapply reaches_ub_taus; eauto.
           * right. left. eauto.
-          * right. right. exists l'', r2, r3. repeat split; auto.
-            -- eapply taus_trans; eauto.
-            -- etransitivity; eauto.
-            -- exists s2. auto.
+          * right. right. exists l'', r2.
+            split; [exact T' | split; [etransitivity; eauto | split; [exact NA'' |]]].
+            exists s2. auto.
+      - intros Z e k AN TR. eapply srun_bind; [exact (PP _ _ (Ha Z e k AN TR)) |].
+        intros br r' [u | (bs' & s' & p & w & opt)]; [apply sr_done; now left |].
+        destruct p as [u | (x & [[e1 w1] | [w1 q]])].
+        + eapply srun_any; [apply lf_ang_up |].
+          eapply srun_mono; [| exact (ub_now_wsim w u)]. intros ? ? u'. now left.
+        + apply sr_done. right. exists x.
+          destruct opt as [-> | [(e2 & _) | (_ & o)]].
+          * left. split; [reflexivity | exists s'; auto].
+          * subst. discriminate.
+          * right. apply o. now apply wsim_unfold.
+        + apply sr_done. right. exists x.
+          destruct opt as [-> | [(_ & -> & ->) | (_ & o)]].
+          * left. split; [reflexivity |]. exists s'.
+            split; [now apply wsim_fold | exact w].
+          * right. exact (q eq_refl).
+          * right. exact (o _ w1).
       - intros l t' RCV TR.
         destruct (Hr l t' RCV TR) as [UB | [(l' & s2 & TR' & HL) ALL]].
         + left. eapply reaches_ub_wsim; eauto.
@@ -805,7 +1246,8 @@ Section Preorder.
       intros H12 H23. assert (HR : Rc t r) by (exists s; auto).
       clear s H12 H23. revert t r HR. unfold wsim at 1. coinduction R CIH.
       intros t r (s & H12 & H23). cbn.
-      eapply wsF_mono; [| eapply wsF_trans; apply wsim_unfold; eassumption].
+      eapply wsF_mono;
+        [| eapply (proj1 (trans_core (wsim_unfold H23))); apply wsim_unfold; eassumption].
       intros ? ? ?. now apply CIH.
     Qed.
 
@@ -827,6 +1269,8 @@ Section Bind.
   Variable SS : rel X Y.
   Variable oom : forall Z, E Z -> Prop.
   Variable ub : forall Z, F Z -> Prop.
+  Variable angt : forall Z, E Z -> Prop.
+  Variable angs : forall Z, F Z -> Prop.
   Variable k : X -> ctree E C X'.
   Variable k' : Y -> ctree F D Y'.
 
@@ -841,23 +1285,31 @@ Section Bind.
     eapply trans_bindS_l; [constructor | eassumption].
   Qed.
 
-  Lemma tausp_bindS {B Z Z'} (s s' : S F B Z) (g : Z -> ctree F B Z') :
-    tausp s s' -> tausp (bindS s g) (bindS s' g).
+  Lemma srun_bindS {B Z Z'} (P : bool -> S F B Z -> Prop)
+    (g : Z -> ctree F B Z') b s :
+    srun angs P b s ->
+    srun angs (fun b r => exists s', P b s' /\ r = bindS s' g) b (bindS s g).
   Proof.
-    intros (s1 & TR & TS). exists (bindS s1 g). split.
-    - eapply trans_bindS_l; [constructor | eassumption].
-    - now apply taus_bindS.
+    induction 1 as [b s p | b s s1 TR _ IH | b s Z0 e kk AN TR _ IH].
+    - apply sr_done. eauto.
+    - eapply sr_tau; [eapply trans_bindS_l; [constructor | exact TR] | exact IH].
+    - eapply sr_ang with (k := fun z => kk z >>= g); [exact AN | | exact IH].
+      change (Passive e (fun z => kk z >>= g)) with (bindS (Passive e kk) g).
+      eapply trans_bindS_l; [constructor | exact TR].
+  Qed.
+
+  Lemma ub_now_bindS (s : S F D Y) : ub_now ub s -> ub_now ub (bindS s k').
+  Proof.
+    intros (l & s2 & TR & UB). destruct l as [| Z e | |]; try contradiction.
+    exists (ask e), (bindS s2 k').
+    split; [eapply trans_bindS_l; [constructor | exact TR] | exact UB].
   Qed.
 
   Lemma reaches_ub_bindS (s : S F D Y) :
-    reaches_ub ub s -> reaches_ub ub (bindS s k').
+    reaches_ub ub angs s -> reaches_ub ub angs (bindS s k').
   Proof.
-    intros (s1 & l & s2 & TS & TR & UB).
-    destruct l as [| Z e | |]; try contradiction.
-    exists (bindS s1 k'), (ask e), (bindS s2 k'). split; [| split].
-    - now apply taus_bindS.
-    - eapply trans_bindS_l; [constructor | eassumption].
-    - exact UB.
+    intros UB. eapply srun_mono; [| apply srun_bindS; exact UB].
+    intros b r (s' & u & ->). now apply ub_now_bindS.
   Qed.
 
   Lemma same_label_L_inv (l0 : @label E X) (l : @label E X')
@@ -879,74 +1331,19 @@ Section Bind.
     - exists (rcv f y). split; constructor. exact HR.
   Qed.
 
-  (* once the prefix has returned [y], the source is [k' y] *)
-  Section Returned.
-    Variable t1 : ctree F D Y.
-    Variable y : Y.
-    Hypothesis RET : trans (val y) (Active t1) (Active Stuck).
-
-    Lemma run_bind_r (s1 s2 : S F D Y') (l : @label F Y') :
-      taus (Active (k' y)) s1 -> trans l s1 s2 ->
-      exists s1', taus (Active (t1 >>= k')) s1' /\ trans l s1' s2.
-    Proof.
-      intros TS TR. inversion TS as [| ? a ? TRa TSa]; subst.
-      - eexists. split; [constructor |]. eapply trans_bind_r; eauto.
-      - exists s1. split; [| exact TR].
-        eapply taus_step; [| exact TSa]. eapply trans_bind_r; eauto.
-    Qed.
-
-    Lemma tausp_bind_r (s' : S F D Y') :
-      tausp (Active (k' y)) s' -> tausp (Active (t1 >>= k')) s'.
-    Proof.
-      intros (a & TR & TS). exists a. split; [| exact TS].
-      eapply trans_bind_r; eauto.
-    Qed.
-
-    Lemma reaches_ub_bind_r :
-      reaches_ub ub (Active (k' y)) -> reaches_ub ub (Active (t1 >>= k')).
-    Proof.
-      intros (s1 & l & s2 & TS & TR & UB).
-      destruct (run_bind_r TS TR) as (s1' & TS' & TR').
-      exists s1', l, s2. auto.
-    Qed.
-
-    Lemma wsF_bind_r (R : S E C X' -> S F D Y' -> Prop) :
-      forall t, wsF L oom ub R t (Active (k' y)) ->
-           wsF L oom ub R t (Active (t1 >>= k')).
-    Proof.
-      fix IH 2. intros t [Hτ Hv Hr]. apply wsF_step.
-      - intros t' TR. destruct (Hτ t' TR) as [UB | [(s' & TP & HR) | H]].
-        + left. now apply reaches_ub_bind_r.
-        + right. left. exists s'. split; [now apply tausp_bind_r | exact HR].
-        + right. right. exact (IH t' H).
-      - intros l t' NT NR TR.
-        destruct (Hv l t' NT NR TR) as [UB | [OOM | (l' & s1 & s2 & TS & TR' & HL & HR)]].
-        + left. now apply reaches_ub_bind_r.
-        + right. now left.
-        + right. right. destruct (run_bind_r TS TR') as (s1' & TS' & TR'').
-          exists l', s1', s2. auto.
-      - intros l t' RCV TR.
-        destruct (Hr l t' RCV TR) as [UB | [(l' & s2 & TR' & HL) _]].
-        + left. now apply reaches_ub_bind_r.
-        + exfalso. destruct l; try contradiction. dependent destruction HL.
-          now apply trans_rcv_active_inv in TR'.
-    Qed.
-
-  End Returned.
-
-  Lemma ooms_bindS (st : S E C X) : ooms oom st -> ooms oom (bindS st k).
+  Lemma ooms_bindS (st : S E C X) : ooms oom angt st -> ooms oom angt (bindS st k).
   Proof.
     induction 1 as [st Hτ IH Hv]. apply ooms_step.
     - intros u TR. apply trans_bindS_inv in TR
         as [(l0 & st2 & SL & TR & EQ) | (x & TRx & _)].
       + inversion SL; subst. eapply ooms_Seq; [symmetry; exact EQ |].
         now apply IH.
-      + destruct (Hv (val x) _ ltac:(discriminate) TRx).
+      + destruct (Hv (val x) _ ltac:(discriminate) TRx) as [[] _].
     - intros l u NT TR. apply trans_bindS_inv in TR
         as [(l0 & st2 & SL & TR & EQ) | (x & TRx & _)].
       + assert (NT0 : l0 <> τ) by (intros ->; inversion SL; subst; now apply NT).
         specialize (Hv _ _ NT0 TR). destruct SL; exact Hv.
-      + destruct (Hv (val x) _ ltac:(discriminate) TRx).
+      + destruct (Hv (val x) _ ltac:(discriminate) TRx) as [[] _].
   Qed.
 
   (* The rule is first stated up to a relation [R0], for use inside
@@ -957,62 +1354,86 @@ Section Bind.
 
   (* related by the prefixes, or by [R0] *)
   Definition bind_clo (t : S E C X') (r : S F D Y') : Prop :=
-        (exists st ss, wsim Lp oom ub st ss /\
+        (exists st ss, wsim Lp oom ub angt angs st ss /\
                   Seq t (bindS st k) /\ Seq r (bindS ss k'))
         \/ R0 t r.
   Let Rb := bind_clo.
 
   Hypothesis Hk : forall x y, SS x y ->
-      wsF L oom ub Rb (Active (k x)) (Active (k' y)).
+      wsF L oom ub angt angs Rb (Active (k x)) (Active (k' y)).
+
+  (* the prefix returns: the continuations take over *)
+  Lemma wsF_bind_ret (R1 : S E C X -> S F D Y -> Prop) st ss x :
+    (forall l t', l <> τ -> ~ is_rcv l -> ~ angt_label angt l -> trans l st t' ->
+             srun angs (lf_vis Lp oom ub angs R1 l t') false ss) ->
+    trans (val x) st (Active Stuck) ->
+    wsF L oom ub angt angs Rb (Active (k x)) (bindS ss k').
+  Proof.
+    intros Hv TRx. eapply wsF_srun_r.
+    eapply srun_mono;
+      [| apply srun_bindS;
+         exact (Hv (val x) _ ltac:(discriminate) (fun F : False => F)
+                  (fun F : False => F) TRx)].
+    intros b r (s1 & p & ->). destruct p as [u | [[] | (l' & s2 & T & HL & _ & _)]].
+    - left. now apply ub_now_bindS.
+    - right. dependent destruction HL.
+      destruct s1 as [t1 | Z e g];
+        [| exfalso; apply trans_passive_inv' in T as (? & _ & abs); inv abs].
+      rewrite (trans_val_inv' T) in T.
+      eapply wsF_sub_r; [apply Hk; eassumption |].
+      intros l u TRu. cbn. eapply trans_bind_r; eauto.
+  Qed.
 
   Lemma wsF_bind :
-    forall st ss, wsF Lp oom ub (wsim Lp oom ub) st ss ->
-             wsF L oom ub Rb (bindS st k) (bindS ss k').
+    forall st ss, wsF Lp oom ub angt angs (wsim Lp oom ub angt angs) st ss ->
+             wsF L oom ub angt angs Rb (bindS st k) (bindS ss k').
   Proof.
-    fix IH 3. intros st ss Dv.
-    assert (SIM : wsim Lp oom ub st ss) by now apply wsim_fold.
-    destruct Dv as [Hτ Hv Hr].
-    (* the prefix returns: the continuations take over *)
+    apply wsF_ind'. intros st ss (Hτ & Hv & Ha & Hr).
     assert (RETURN : forall x, trans (val x) st (Active Stuck) ->
-                          wsF L oom ub Rb (Active (k x)) (bindS ss k')).
-    { intros x TRx.
-      destruct (Hv (val x) (Active Stuck) ltac:(discriminate) (fun F : False => F) TRx)
-        as [UB | [[] | (l' & ss1 & ss2 & TS & TR' & HL & _)]].
-      - apply wsF_ub. now apply reaches_ub_bindS.
-      - dependent destruction HL. rename y into y0.
-        destruct ss1 as [t1 | Z e g];
-          [| exfalso; apply trans_passive_inv' in TR' as (? & _ & abs); inv abs].
-        rewrite (trans_val_inv' TR') in TR'.
-        eapply wsF_taus_r; [| apply taus_bindS; exact TS]. cbn.
-        apply wsF_bind_r with (y := y0); [exact TR' |].
-        now apply Hk. }
-    apply wsF_step.
+                          wsF L oom ub angt angs Rb (Active (k x)) (bindS ss k'))
+      by (intros; eapply wsF_bind_ret; eauto).
+    apply wsF_step. split; [| split; [| split]].
     - intros u TR. apply trans_bindS_inv in TR
         as [(l0 & st2 & SL & TR & EQ) | (x & TRx & TR)].
       + inversion SL; subst.
-        destruct (Hτ st2 TR) as [UB | [(ss' & TP & SIM') | D']].
-        * left. now apply reaches_ub_bindS.
-        * right. left. exists (bindS ss' k'). split; [now apply tausp_bindS |].
-          left. exists st2, ss'. split; [exact SIM' | split; [exact EQ | reflexivity]].
-        * right. right. eapply wsF_Seq_l; [symmetry; exact EQ |].
-          exact (IH st2 ss D').
-      + destruct (RETURN x TRx) as [Kτ _ _]. exact (Kτ u TR).
-    - intros l u NT NR TR. apply trans_bindS_inv in TR
+        eapply srun_mono; [| apply srun_bindS; exact (Hτ st2 TR)].
+        intros b r (s' & p & ->). destruct p as [u0 | [[e w] | [w q]]].
+        * left. now apply ub_now_bindS.
+        * right. left. split; [exact e |]. left. exists st2, s'.
+          split; [exact w | split; [exact EQ | reflexivity]].
+        * right. right. eapply wsF_Seq_l; [symmetry; exact EQ | exact q].
+      + destruct (RETURN x TRx) as [(Kτ & _)]. exact (Kτ u TR).
+    - intros l u NT NR NA TR. apply trans_bindS_inv in TR
         as [(l0 & st2 & SL & TR & EQ) | (x & TRx & TR)].
       + assert (NT0 : l0 <> τ) by (intros ->; inversion SL; subst; now apply NT).
         assert (NR0 : ~ is_rcv l0) by (destruct SL; auto).
-        destruct (Hv l0 st2 NT0 NR0 TR) as [UB | [OOM | (l' & ss1 & ss2 & TS & TR' & HL & SIM')]].
-        * left. now apply reaches_ub_bindS.
-        * right. left. destruct SL; exact OOM.
-        * right. right.
-          destruct (same_label_L SL HL) as (l'' & SL' & HL').
-          exists l'', (bindS ss1 k'), (bindS ss2 k'). repeat split.
-          -- now apply taus_bindS.
-          -- eapply trans_bindS_l; eassumption.
-          -- exact HL'.
-          -- left. exists st2, ss2.
-             split; [exact SIM' | split; [exact EQ | reflexivity]].
-      + destruct (RETURN x TRx) as [_ Kv _]. exact (Kv l u NT NR TR).
+        assert (NA0 : ~ angt_label angt l0) by (destruct SL; auto).
+        eapply srun_mono; [| apply srun_bindS; exact (Hv l0 st2 NT0 NR0 NA0 TR)].
+        intros b r (s' & p & ->).
+        destruct p as [u0 | [o | (l' & s2 & T & HL & NA' & w)]].
+        * left. now apply ub_now_bindS.
+        * right. left. destruct SL; exact o.
+        * right. right. destruct (same_label_L SL HL) as (l'' & SL' & HL').
+          exists l'', (bindS s2 k').
+          split; [eapply trans_bindS_l; eassumption | split; [exact HL' | split]].
+          -- destruct SL'; exact NA'.
+          -- left. exists st2, s2.
+             split; [exact w | split; [exact EQ | reflexivity]].
+      + destruct (RETURN x TRx) as [(_ & Kv & _)]. exact (Kv l u NT NR NA TR).
+    - intros Z e kk AN TR. apply trans_bindS_inv in TR
+        as [(l0 & st2 & SL & TR & EQ) | (x & TRx & TR)].
+      + dependent destruction SL.
+        destruct (trans_ask_inv TR) as (g & EQ2). rewrite EQ2 in TR, EQ.
+        cbn in EQ. dependent destruction EQ.
+        eapply srun_mono; [| apply srun_bindS; exact (Ha Z e g AN TR)].
+        intros b r (s' & p & ->). destruct p as [u0 | (x & [[e1 w] | [w q]])].
+        * left. now apply ub_now_bindS.
+        * right. exists x. left. split; [exact e1 |]. left.
+          exists (Active (g x)), s'.
+          split; [exact w | split; [constructor; apply EQ | reflexivity]].
+        * right. exists x. right. eapply wsF_Seq_l; [| exact q].
+          symmetry. constructor. apply EQ.
+      + destruct (RETURN x TRx) as [(_ & _ & Ka & _)]. exact (Ka Z e kk AN TR).
     - intros l u RCV TR. apply trans_bindS_inv in TR
         as [(l0 & st2 & SL & TR & EQ) | (x & TRx & TR)].
       + assert (RCV0 : is_rcv l0) by (destruct SL; auto).
@@ -1029,26 +1450,26 @@ Section Bind.
              ++ exfalso. destruct l; try contradiction.
                 dependent destruction HL3.
                 now apply trans_rcv_active_inv in TR3.
-      + destruct (RETURN x TRx) as [_ _ Kr]. exact (Kr l u RCV TR).
+      + destruct (RETURN x TRx) as [(_ & _ & _ & Kr)]. exact (Kr l u RCV TR).
   Qed.
 
   End Gen.
 
   Hypothesis Hk : forall x y, SS x y ->
-      wsim L oom ub (Active (k x)) (Active (k' y)).
+      wsim L oom ub angt angs (Active (k x)) (Active (k' y)).
 
-  Let Rb := bind_clo (wsim L oom ub).
+  Let Rb := bind_clo (wsim L oom ub angt angs).
 
   Lemma Hk_gen : forall x y, SS x y ->
-      wsF L oom ub Rb (Active (k x)) (Active (k' y)).
+      wsF L oom ub angt angs Rb (Active (k x)) (Active (k' y)).
   Proof.
     intros x y HS. eapply wsF_mono; [| apply wsim_unfold, Hk, HS].
     intros ? ? ?. now right.
   Qed.
 
   Theorem wsim_bindS (st : S E C X) (ss : S F D Y) :
-    wsim Lp oom ub st ss ->
-    wsim L oom ub (bindS st k) (bindS ss k').
+    wsim Lp oom ub angt angs st ss ->
+    wsim L oom ub angt angs (bindS st k) (bindS ss k').
   Proof.
     intros SIM.
     assert (HR : Rb (bindS st k) (bindS ss k')).
@@ -1065,8 +1486,11 @@ Section Bind.
   Qed.
 
   Corollary wsim_bind (t : ctree E C X) (s : ctree F D Y) :
-    wsim Lp oom ub (Active t) (Active s) ->
-    wsim L oom ub (Active (t >>= k)) (Active (s >>= k')).
+    wsim Lp oom ub angt angs (Active t) (Active s) ->
+    wsim L oom ub angt angs (Active (t >>= k)) (Active (s >>= k')).
   Proof. apply (@wsim_bindS (Active t) (Active s)). Qed.
 
 End Bind.
+
+(* no event is angelic *)
+Definition no_ang {E : Type -> Type} : forall Z, E Z -> Prop := fun _ _ => False.
