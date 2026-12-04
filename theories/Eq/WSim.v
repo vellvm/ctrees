@@ -994,6 +994,88 @@ source that returns.
 End Refinement.
 
 (*|
+A strong simulation, then a weak one
+------------------------------------
+
+A tree that is strongly simulated by the target, with the same labels,
+refines what the target refines.  Nothing is asked of the angelic
+events: the tree asks one where the target does, and takes the answer
+the target takes.  The use is a target whose choices have been resolved,
+by a scheduler for instance: the resolved tree is strongly simulated by
+the unresolved one.
+|*)
+Section SsimLeft.
+  Context {E F C0 C D : Type -> Type} {X Y : Type}.
+  Variable L : lrel E F X Y.
+  Variable oom : forall Z, E Z -> Prop.
+  Variable ub : forall Z, F Z -> Prop.
+  Variable angt : forall Z, E Z -> Prop.
+  Variable angs : forall Z, F Z -> Prop.
+
+  Let Rc (t : S E C0 X) (s : S F D Y) : Prop :=
+        exists u : S E C X, ssim Leq t u /\ wsim L oom ub angt angs u s.
+
+  Lemma ssim_wsF (u : S E C X) (s : S F D Y) :
+    wsF L oom ub angt angs (wsim L oom ub angt angs) u s ->
+    forall t : S E C0 X, ssim Leq t u -> wsF L oom ub angt angs Rc t s.
+  Proof.
+    revert u s.
+    apply (@wsF_ind' _ _ _ _ _ _ L oom ub angt angs (wsim L oom ub angt angs)
+             (fun u s => forall t : S E C0 X, ssim Leq t u ->
+                                         wsF L oom ub angt angs Rc t s)).
+    intros u s (Hτ & Hv & Ha & Hr) t SIM.
+    apply (gfp_pfp (ss Leq)) in SIM. cbn in SIM.
+    apply wsF_step. split; [| split; [| split]].
+    - intros t' TR. destruct (SIM _ _ TR) as (l' & u' & TR' & SIM' & HL).
+      apply Leq_eq in HL. subst l'.
+      eapply srun_mono; [| exact (Hτ u' TR')].
+      intros b s' [U | [[e r] | [w q]]].
+      + now left.
+      + right. left. split; [exact e | exists u'; auto].
+      + right. right. exact (q _ SIM').
+    - intros l t' NT NR NA TR. destruct (SIM _ _ TR) as (l' & u' & TR' & SIM' & HL).
+      apply Leq_eq in HL. subst l'.
+      eapply srun_mono; [| exact (Hv l u' NT NR NA TR')].
+      intros b s1 [U | [o | (l' & s2 & T & HL & NAs & r)]];
+        [now left | right; now left | right; right].
+      exists l', s2. split; [exact T | split; [exact HL | split; [exact NAs |]]].
+      exists u'. auto.
+    - intros Z e k AN TR. destruct (SIM _ _ TR) as (l' & u' & TR' & SIM' & HL).
+      apply Leq_eq in HL. subst l'.
+      destruct (trans_ask_inv TR') as (g & EQ). rewrite EQ in TR'.
+      assert (K : forall x, ssim Leq (Active (k x)) (Active (g x) : S E C X)).
+      { intros x. apply (gfp_pfp (ss Leq)) in SIM'. cbn in SIM'.
+        destruct (SIM' (rcv e x) (Active (k x))) as (l' & v & TRv & SIMv & HL);
+          [apply trans_rcv |].
+        apply Leq_eq in HL. subst l'. rewrite EQ in TRv.
+        apply trans_passive_inv' in TRv as (y & SEQ & EQl).
+        apply rcv_inv in EQl as [_ <-].
+        now rewrite SEQ in SIMv. }
+      eapply srun_mono; [| exact (Ha Z e g AN TR')].
+      intros b s' [U | (x & [[e' r] | [w q]])].
+      + now left.
+      + right. exists x. left. split; [exact e' | exists (Active (g x)); auto].
+      + right. exists x. right. exact (q _ (K x)).
+    - intros l t' RCV TR. destruct (SIM _ _ TR) as (l' & u' & TR' & SIM' & HL).
+      apply Leq_eq in HL. subst l'.
+      destruct (Hr l u' RCV TR') as [U | [EX ALL]]; [now left | right].
+      split; [exact EX |].
+      intros l' s2 T HL. exists u'. split; [exact SIM' | exact (ALL _ _ T HL)].
+  Qed.
+
+  Theorem ssim_wsim_trans (t : S E C0 X) (u : S E C X) (s : S F D Y) :
+    ssim Leq t u -> wsim L oom ub angt angs u s -> wsim L oom ub angt angs t s.
+  Proof.
+    intros H12 H23. assert (HR : Rc t s) by (exists u; auto).
+    clear u H12 H23. revert t s HR. unfold wsim at 1. coinduction R CIH.
+    intros t s (u & H12 & H23). cbn.
+    eapply wsF_mono; [| eapply ssim_wsF; [apply wsim_unfold; exact H23 | exact H12]].
+    intros ? ? ?. now apply CIH.
+  Qed.
+
+End SsimLeft.
+
+(*|
 Preorder
 --------
 
