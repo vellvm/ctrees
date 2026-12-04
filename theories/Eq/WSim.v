@@ -1681,6 +1681,25 @@ Section Rules.
     - intros l t' RCV TR. apply trans_vis_inv' in TR as [_ ->]. destruct RCV.
   Qed.
 
+  (* the same, one step of the simulation: for use in coinductive proofs *)
+  Lemma wsF_event R {Z Z'} (e : E Z) (f : F Z')
+    (k : Z -> ctree E C X) (k' : Z' -> ctree F D Y) :
+    Rask L e f -> ~ angt e -> ~ angs f ->
+    (forall u, Seq u (Passive e k) -> R u (Passive f k')) ->
+    wsFR R (Active (Vis e k)) (Active (Vis f k')).
+  Proof.
+    intros HA NAt NAs H. apply wsF_step.
+    split; [| split; [| split]].
+    - intros t' TR. apply trans_vis_inv' in TR as [_ abs]. discriminate abs.
+    - intros l t' NT NR NA TR. apply trans_vis_inv' in TR as [EQ ->].
+      apply sr_done. right. right. exists (ask f), (Passive f k').
+      split; [apply trans_ask | split; [now constructor | split; [exact NAs |]]].
+      now apply H.
+    - intros Z0 e0 k0 AN TR. apply trans_vis_inv' in TR as [_ abs].
+      dependent destruction abs. now apply NAt in AN.
+    - intros l t' RCV TR. apply trans_vis_inv' in TR as [_ ->]. destruct RCV.
+  Qed.
+
   (* the cuts *)
   Lemma wsim_oom {Z} (e : E Z) (k : Z -> ctree E C X) (s : S F D Y) :
     oom e -> ~ angt e -> wsimR (Active (Vis e k)) s.
@@ -1788,6 +1807,152 @@ Section IterS.
   Qed.
 
 End IterS.
+
+(*|
+A loop with [iter] is related to another when no iteration is silent.
+Here an iteration either ends the loop, or asks an event before it goes
+on: the loop of a function that reads memory until it finds a zero.
+|*)
+Lemma iter_unfold {E B R I} (step : I -> ctree E B (I + R)) i :
+  equ eq (iter step i)
+    (lr <- step i;;
+     match lr with
+     | inl l => Guard (iter step l)
+     | inr r => Ret r
+     end).
+Proof. now __step_equ. Qed.
+
+Section IterEvent.
+  Context {E F C D : Type -> Type} {A A' B B' : Type}.
+  Variable L : lrel E F B B'.
+  Variable Ra : rel A A'.
+  Variable Rb : rel B B'.
+  Variable oom : forall Z, E Z -> Prop.
+  Variable ub : forall Z, F Z -> Prop.
+  Variable angt : forall Z, E Z -> Prop.
+  Variable angs : forall Z, F Z -> Prop.
+  Variable step : A -> ctree E C (A + B).
+  Variable step' : A' -> ctree F D (A' + B').
+
+  (* an iteration that goes on, and one that cannot *)
+  Let S1 : rel (A + B) (A' + B') := sum_rel Ra Rb.
+  Let S0 : rel (A + B) (A' + B') := sum_rel (fun _ _ => False) Rb.
+
+  Variant iter_body (t : ctree E C (A + B)) (s : ctree F D (A' + B')) : Prop :=
+  | ib_end :
+      wsim (upd_rel L S0) oom ub angt angs (Active t) (Active s) -> iter_body t s
+  | ib_event Z Z' (e : E Z) (f : F Z') k k' :
+      equ eq t (Vis e k) -> equ eq s (Vis f k') ->
+      Rask L e f -> ~ angt e -> ~ angs f ->
+      (forall x, exists y, Rrcv L e f x y) ->
+      (forall x y, Rrcv L e f x y ->
+              wsim (upd_rel L S1) oom ub angt angs (Active (k x)) (Active (k' y))) ->
+      iter_body t s.
+
+  Hypothesis HRb : forall b b', Rb b b' -> RR L b b'.
+  Hypothesis Hstep : forall a a', Ra a a' -> iter_body (step a) (step' a').
+
+  Let kI (lr : A + B) : ctree E C B :=
+        match lr with inl l => Guard (iter step l) | inr r => Ret r end.
+  Let kI' (lr : A' + B') : ctree F D B' :=
+        match lr with inl l => Guard (iter step' l) | inr r => Ret r end.
+
+  Let W : S E C B -> S F D B' -> Prop := wsim L oom ub angt angs.
+  Let T0 := bind_clo L S0 oom ub angt angs kI kI' W.
+  Let T := bind_clo L S1 oom ub angt angs kI kI' T0.
+  Let T' := bind_clo L S0 oom ub angt angs kI kI' (bind_clo L S1 oom ub angt angs kI kI' W).
+
+  Lemma iter_T'_T t r : T' t r -> T t r.
+  Proof.
+    intros [H | [H | H]].
+    - right. left. exact H.
+    - left. exact H.
+    - right. right. exact H.
+  Qed.
+
+  Lemma iter_k0 lr lr' :
+    S0 lr lr' ->
+    wsF L oom ub angt angs T' (Active (kI lr)) (Active (kI' lr')).
+  Proof.
+    destruct lr as [i | r], lr' as [i' | r']; intros HS; try destruct HS; cbn.
+    apply wsF_ret; [now apply HRb |].
+    intros t' EQ. right. right. now apply wsim_stuck_Seq.
+  Qed.
+
+  (* one iteration *)
+  Lemma iter_once a a' :
+    Ra a a' ->
+    wsF L oom ub angt angs T (Active (iter step a)) (Active (iter step' a')).
+  Proof.
+    intros HA.
+    destruct (Hstep HA) as [SIM | Z Z' e f k k' EQ EQ' HA' NAt NAs EX ALL].
+    - eapply wsF_Seq_l; [constructor; symmetry; apply iter_unfold |].
+      eapply wsF_Seq_r; [| constructor; symmetry; apply iter_unfold].
+      eapply wsF_mono; [exact iter_T'_T |].
+      exact (@wsF_bind _ _ _ _ _ _ _ _ L S0 oom ub angt angs kI kI' _ iter_k0
+               (Active (step a)) (Active (step' a')) (wsim_unfold SIM)).
+    - assert (EQt : equ eq (iter step a) (Vis e (fun x => k x >>= kI))).
+      { rewrite (iter_unfold step a), EQ, bind_vis. reflexivity. }
+      assert (EQs : equ eq (iter step' a') (Vis f (fun x => k' x >>= kI'))).
+      { rewrite (iter_unfold step' a'), EQ', bind_vis. reflexivity. }
+      eapply wsF_Seq_l; [constructor; symmetry; exact EQt |].
+      eapply wsF_Seq_r; [| constructor; symmetry; exact EQs].
+      apply wsF_event; auto.
+      intros u Hu. left. exists (Passive e k), (Passive f k').
+      split; [| split; [exact Hu | reflexivity]].
+      apply wsim_passive; auto.
+  Qed.
+
+  Lemma iter_k1 lr lr' :
+    S1 lr lr' ->
+    wsF L oom ub angt angs T (Active (kI lr)) (Active (kI' lr')).
+  Proof.
+    destruct lr as [i | r], lr' as [i' | r']; intros HS; try destruct HS; cbn.
+    - eapply wsF_sub_l; [apply sub_guard_l |].
+      eapply wsF_sub_r; [| apply sub_guard_r]. now apply iter_once.
+    - apply wsF_ret; [now apply HRb |].
+      intros t' EQ. right. right. now apply wsim_stuck_Seq.
+  Qed.
+
+  Lemma iter_T_step t r : T t r -> wsF L oom ub angt angs T t r.
+  Proof.
+    intros [(st & ss & SIM & EQ & EQ') | [(st & ss & SIM & EQ & EQ') | SIM]].
+    - eapply wsF_Seq_l; [symmetry; exact EQ |].
+      eapply wsF_Seq_r; [| symmetry; exact EQ'].
+      exact (@wsF_bind _ _ _ _ _ _ _ _ L S1 oom ub angt angs kI kI' _ iter_k1
+               st ss (wsim_unfold SIM)).
+    - eapply wsF_Seq_l; [symmetry; exact EQ |].
+      eapply wsF_Seq_r; [| symmetry; exact EQ'].
+      eapply wsF_mono; [exact iter_T'_T |].
+      exact (@wsF_bind _ _ _ _ _ _ _ _ L S0 oom ub angt angs kI kI' _ iter_k0
+               st ss (wsim_unfold SIM)).
+    - eapply wsF_mono; [| apply wsim_unfold, SIM].
+      intros ? ? ?. right. right. assumption.
+  Qed.
+
+  Theorem wsim_iter_event a a' :
+    Ra a a' ->
+    wsim L oom ub angt angs (Active (iter step a)) (Active (iter step' a')).
+  Proof.
+    intros HA.
+    assert (HT : T (Active (iter step a)) (Active (iter step' a'))).
+    { destruct (Hstep HA) as [SIM | Z Z' e f k k' EQ EQ' HA' NAt NAs EX ALL].
+      - right. left. exists (Active (step a)), (Active (step' a')).
+        split; [exact SIM | split; constructor; apply iter_unfold].
+      - left. exists (Active (step a)), (Active (step' a')).
+        split; [| split; constructor; apply iter_unfold].
+        eapply wsim_Seq_l; [constructor; symmetry; exact EQ |].
+        eapply wsim_Seq_r; [constructor; symmetry; exact EQ' |].
+        apply wsim_event; auto. }
+    revert HT.
+    generalize (Active (iter step a) : S E C B) as t,
+               (Active (iter step' a') : S F D B') as r.
+    unfold wsim at 1. coinduction R CIH. intros t r HT; cbn.
+    eapply wsF_mono; [| apply iter_T_step, HT].
+    intros ? ? ?. now apply CIH.
+  Qed.
+
+End IterEvent.
 
 (* no event is angelic *)
 Definition no_ang {E : Type -> Type} : forall Z, E Z -> Prop := fun _ _ => False.
