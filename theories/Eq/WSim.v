@@ -1076,6 +1076,184 @@ Section SsimLeft.
 End SsimLeft.
 
 (*|
+The cut of the source is an empty angel
+---------------------------------------
+
+An event of [ub] that has no answer may be read as an angelic event of
+the source instead: "for every answer" is then nothing to prove.  For
+trees the two readings give the same simulation ([wsim_cut_ang]).  So
+the cut is not a separate notion; it is kept because the reference
+definition is stated with it.
+
+For a target that waits for an answer the readings differ, in a case of
+no use: by the cut it refines a source that reaches [ub], though no
+tree gets there.
+|*)
+Definition no_event {F : Type -> Type} : forall Z, F Z -> Prop := fun _ _ => False.
+
+Section UbAngel.
+  Context {E F C D : Type -> Type} {X Y : Type}.
+  Variable L : lrel E F X Y.
+  Variable oom : forall Z, E Z -> Prop.
+  Variable ub : forall Z, F Z -> Prop.
+  Variable angt : forall Z, E Z -> Prop.
+  Variable angs : forall Z, F Z -> Prop.
+
+  Hypothesis ub_empty : forall Z (e : F Z), ub e -> Z -> False.
+  Hypothesis ub_dec : forall Z (e : F Z), ub e \/ ~ ub e.
+
+  Definition ang_ub : forall Z, F Z -> Prop := fun Z e => angs e \/ ub e.
+
+  Let wsimC : S E C X -> S F D Y -> Prop := wsim L oom ub angt angs.
+  Let wsimA : S E C X -> S F D Y -> Prop := wsim L oom no_event angt ang_ub.
+  Let wsFC := wsF (C := C) (D := D) L oom ub angt angs.
+  Let wsFA := wsF (C := C) (D := D) L oom no_event angt ang_ub.
+
+  Lemma ub_label_dec (l : @label F Y) : ub_label ub l \/ ~ ub_label ub l.
+  Proof. destruct l; cbn; auto. Qed.
+
+  (* runs: a state that can ask an event of [ub] ends the run by the angel *)
+  Lemma srun_cut_ang (P Q : bool -> S F D Y -> Prop) :
+    (forall b s, P b s -> ub_now ub s \/ Q b s) ->
+    forall b s, srun angs P b s -> srun ang_ub Q b s.
+  Proof.
+    intros HPQ b s A. induction A as [b s p | ? ? ? TR _ IH | ? ? ? ? ? AN TR _ IH].
+    - destruct (HPQ _ _ p) as [(l & s2 & TR & U) | q]; [| now apply sr_done].
+      destruct l; cbn in U; try contradiction.
+      destruct (trans_ask_inv TR) as (g & EQ). rewrite EQ in TR.
+      eapply sr_ang; [right; exact U | exact TR |].
+      intros x. destruct (ub_empty U x).
+    - eapply sr_tau; eauto.
+    - eapply sr_ang; [left; exact AN | exact TR | exact IH].
+  Qed.
+
+  Lemma srun_ang_cut (P : bool -> S F D Y -> Prop) b s :
+    srun ang_ub P b s -> srun angs (fun b s' => ub_now ub s' \/ P b s') b s.
+  Proof.
+    intros A. induction A as [b s p | ? ? ? TR _ IH | ? ? ? ? ? AN TR _ IH].
+    - apply sr_done. now right.
+    - eapply sr_tau; eauto.
+    - destruct AN as [AN | U].
+      + eapply sr_ang; eauto.
+      + apply sr_done. left. exists (ask e), (Passive e k). split; [exact TR | exact U].
+  Qed.
+
+  (* a state that does not wait for an answer *)
+  Definition actv (t : S E C X) : Prop := exists u, Seq t (Active u).
+
+  Let Inv (t : S E C X) (s : S F D Y) : Prop :=
+        wsimC t s /\ (actv t \/ ~ reaches_ub ub angs s).
+
+  Lemma cut_ang_wsF (R : S E C X -> S F D Y -> Prop) :
+    (forall t s, Inv t s -> R t s) ->
+    forall t s, wsFC wsimC t s ->
+           (actv t \/ ~ reaches_ub ub angs s) -> wsFA R t s.
+  Proof.
+    intros HR.
+    apply (@wsF_ind' _ _ _ _ _ _ L oom ub angt angs wsimC
+             (fun t s => (actv t \/ ~ reaches_ub ub angs s) -> wsFA R t s)).
+    intros t s (Hτ & Hv & Ha & Hr) SIDE.
+    apply wsF_step. split; [| split; [| split]].
+    - intros t' TR.
+      assert (AC : actv t') by exact (trans_τ_inv TR).
+      eapply srun_cut_ang; [| exact (Hτ t' TR)].
+      intros b s' [U | [[e r] | [w q]]].
+      + now left.
+      + right. right. left. split; [exact e |]. apply HR. split; auto.
+      + right. right. right. apply q. now left.
+    - intros l t' NT NR NA TR.
+      eapply srun_cut_ang; [| exact (Hv l t' NT NR NA TR)].
+      intros b s1 [U | [o | (l' & s2 & T & HL & NAs & r)]].
+      + now left.
+      + right. right. now left.
+      + destruct (ub_label_dec l') as [U | NU].
+        { left. exists l', s2. auto. }
+        right. right. right. exists l', s2.
+        split; [exact T | split; [exact HL | split]].
+        * destruct l'; cbn in *; auto. intros [a | u]; auto.
+        * apply HR. split; [exact r |].
+          destruct l as [| Z e | Z e v | v].
+          -- now contradiction NT.
+          -- right. inversion HL; subst.
+             destruct (trans_ask_inv T) as (g & EQ).
+             intros U. apply (reaches_ub_Seq EQ) in U.
+             exact (reaches_ub_passive U).
+          -- contradiction NR. exact I.
+          -- left. exists Stuck. exact (trans_val_inv' TR).
+    - intros Z e k AN TR.
+      eapply srun_cut_ang; [| exact (Ha Z e k AN TR)].
+      intros b s' [U | (x & [[e' r] | [w q]])].
+      + now left.
+      + right. right. exists x. left. split; [exact e' |]. apply HR.
+        split; [exact r |]. left. exists (k x). reflexivity.
+      + right. right. exists x. right. apply q. left. exists (k x). reflexivity.
+    - intros l t' RCV TR. right.
+      assert (NU : ~ reaches_ub ub angs s).
+      { destruct SIDE as [(u & EQ) | NU]; [| exact NU].
+        exfalso. rewrite EQ in TR. eapply rcv_active_absurd; eauto. }
+      destruct (Hr l t' RCV TR) as [U | [EX ALL]]; [contradiction |].
+      split; [exact EX |].
+      intros l' s2 T HL. apply HR. split; [exact (ALL _ _ T HL) |].
+      left. destruct l; try contradiction.
+      destruct (trans_rcv_inv TR) as (g & _ & EQ). now exists (g v).
+  Qed.
+
+  Lemma ang_cut_wsF (R : S E C X -> S F D Y -> Prop) :
+    (forall t s, wsimA t s -> R t s) ->
+    forall t s, wsFA wsimA t s -> wsFC R t s.
+  Proof.
+    intros HR.
+    apply (@wsF_ind' _ _ _ _ _ _ L oom no_event angt ang_ub wsimA
+             (fun t s => wsFC R t s)).
+    intros t s (Hτ & Hv & Ha & Hr).
+    apply wsF_step. split; [| split; [| split]].
+    - intros t' TR. eapply srun_mono; [| exact (srun_ang_cut (Hτ t' TR))].
+      intros b s' [U | [(? & ? & _ & U) | [[e r] | [w q]]]].
+      + now left.
+      + destruct x; contradiction.
+      + right. left. auto.
+      + right. right. exact q.
+    - intros l t' NT NR NA TR.
+      eapply srun_mono; [| exact (srun_ang_cut (Hv l t' NT NR NA TR))].
+      intros b s1 [U | [(? & ? & _ & U) | [o | (l' & s2 & T & HL & NAs & r)]]].
+      + now left.
+      + destruct x; contradiction.
+      + right. now left.
+      + right. right. exists l', s2.
+        split; [exact T | split; [exact HL | split; [| auto]]].
+        intros a. apply NAs. destruct l'; cbn in *; auto. now left.
+    - intros Z e k AN TR. eapply srun_mono; [| exact (srun_ang_cut (Ha Z e k AN TR))].
+      intros b s' [U | [(? & ? & _ & U) | (x & [[e' r] | [w q]])]].
+      + now left.
+      + destruct x; contradiction.
+      + right. exists x. left. auto.
+      + right. exists x. right. exact q.
+    - intros l t' RCV TR. destruct (Hr l t' RCV TR) as [U | [EX ALL]].
+      + left. eapply srun_mono; [| exact (srun_ang_cut U)].
+        intros b s' [U' | (? & ? & _ & U')]; [exact U' | destruct x; contradiction].
+      + right. split; [exact EX |]. intros l' s2 T HL. apply HR. exact (ALL _ _ T HL).
+  Qed.
+
+  Theorem wsim_cut_ang (t : ctree E C X) (s : S F D Y) :
+    wsim L oom ub angt angs (Active t) s <->
+    wsim L oom no_event angt ang_ub (Active t) s.
+  Proof.
+    split.
+    - intros H. assert (I : Inv (Active t) s).
+      { split; [exact H |]. left. exists t. reflexivity. }
+      clear H. generalize dependent s. generalize (Active t). clear t.
+      unfold wsim at 1. coinduction R CIH. intros t s (H & SIDE). cbn.
+      eapply cut_ang_wsF; [| apply wsim_unfold; exact H | exact SIDE].
+      intros ? ? ?. now apply CIH.
+    - generalize (Active t). clear t. revert s. intros s t. revert t s.
+      unfold wsim at 2. coinduction R CIH. intros t s H. cbn.
+      eapply ang_cut_wsF; [| apply wsim_unfold; exact H].
+      intros ? ? ?. now apply CIH.
+  Qed.
+
+End UbAngel.
+
+(*|
 Preorder
 --------
 
