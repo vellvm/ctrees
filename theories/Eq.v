@@ -21,6 +21,7 @@ From CTree.Eq Require Export
      Main.SBisim
      Main.SSim
      CSSim
+     ADSim
      Visible.
 
 From CTree Require Export CTree.
@@ -32,6 +33,7 @@ Export EquNotations.
 Export SBisimNotations.
 Export SSimNotations.
 Export CSSimNotations.
+Export ADSimNotations.
 
 (*|
 The [step], [step in] and [coinduction] tactics from [coinduction]
@@ -46,10 +48,10 @@ Ltac __concl_is t :=
   assert_succeeds (repeat match goal with |- forall _, _ => intro end; t).
 
 #[global] Tactic Notation "step" :=
-  first [ __step_equ | __step_sbisim | __step_ssim | __step_cssim
+  first [ __step_equ | __step_sbisim | __step_ssim | __step_cssim | __step_adsim
         | __step_sbisim' | __step_sb' | __step_ssim' | step
         | match goal with |- ?G =>
-            fail 1 "step: the goal is not an equ, sbisim, ssim, cssim, sbisim' or ssim' goal, nor a chain element or gfp of one:" G
+            fail 1 "step: the goal is not an equ, sbisim, ssim, cssim, adsim, sbisim' or ssim' goal, nor a chain element or gfp of one:" G
           end ].
 
 #[global] Tactic Notation "coinduction" simple_intropattern(R) simple_intropattern(H) :=
@@ -66,28 +68,31 @@ Ltac __concl_is t :=
     | __concl_is ltac:(lazymatch goal with |- cssim _ _ _ => idtac end);
       first [ __coinduction_cssim R H
             | fail 2 "coinduction: the conclusion is a cssim goal, but coinduction on cssim failed" ]
+    | __concl_is ltac:(lazymatch goal with |- adsim _ _ _ => idtac | |- adsimT _ _ _ => idtac end);
+      first [ __coinduction_adsim R H
+            | fail 2 "coinduction: the conclusion is an adsim goal, but coinduction on adsim failed" ]
     | __concl_is ltac:(lazymatch goal with |- sbisim' _ _ _ => idtac end);
       first [ __coinduction_sbisim' R H
             | fail 2 "coinduction: the conclusion is an sbisim' goal, but coinduction on sbisim' failed" ]
     | __concl_is ltac:(lazymatch goal with |- ssim' _ _ _ => idtac end);
       first [ __coinduction_ssim' R H
             | fail 2 "coinduction: the conclusion is an ssim' goal, but coinduction on ssim' failed" ]
-    | __coinduction_equ R H | __coinduction_sbisim R H | __coinduction_ssim R H | __coinduction_cssim R H
+    | __coinduction_equ R H | __coinduction_sbisim R H | __coinduction_ssim R H | __coinduction_cssim R H | __coinduction_adsim R H
     | __coinduction_sbisim' R H | __coinduction_ssim' R H
     | coinduction R H
     | match goal with |- ?G =>
-        fail 1 "coinduction: the goal is not an equ, sbisim, ssim, cssim, sbisim' or ssim' goal, nor a gfp:" G
+        fail 1 "coinduction: the goal is not an equ, sbisim, ssim, cssim, adsim, sbisim' or ssim' goal, nor a gfp:" G
       end ].
 
 #[global] Tactic Notation "step" "in" ident(H) :=
-  first [ __step_in_equ H | __step_in_sbisim H | __step_in_ssim H | __step_in_cssim H
+  first [ __step_in_equ H | __step_in_sbisim H | __step_in_ssim H | __step_in_cssim H | __step_in_adsim H
         | __step_in_sbisim' H | __step_in_sb' H | __step_in_ssim' H | step_in H
-        | fail "step in: the hypothesis" H "is not an equ, sbisim, ssim, cssim, sbisim' or ssim' fact, nor a chain element or gfp of one" ].
+        | fail "step in: the hypothesis" H "is not an equ, sbisim, ssim, cssim, adsim, sbisim' or ssim' fact, nor a chain element or gfp of one" ].
 
 (*|
 Assuming a goal of the shape [t ~ u], initialize the two challenges
 |*)
-#[global] Tactic Notation "play" := __play_sbisim || __play_ssim || __play_cssim.
+#[global] Tactic Notation "play" := __play_sbisim || __play_ssim || __play_cssim || __play_adsim.
 
 (*|
 Assuming an hypothesis of the shape [t ~ u], extract the forward (playL)
