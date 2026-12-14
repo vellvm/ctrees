@@ -408,3 +408,132 @@ Section Commute.
   Proof. apply interp_state_interp_mrecS. Qed.
 
 End Commute.
+
+(*|
+Without a state
+---------------
+
+The same theorem for [interp].  No wrapper is needed: a call that is still
+pending is asked again as it is, and the bodies over the new events are the
+interpreted bodies.
+|*)
+Section Stateless.
+  Context {D E F B C : Type -> Type} `{HasB : B -< C}.
+  Variable ctx : D ~> ctree (D +' E) B.
+  Variable h : E ~> ctree F C.
+
+  (* The handler of a tree with calls: a call is asked again; another event
+     is handled by [h]. *)
+  Definition keep_call : (D +' E) ~> ctree (D +' F) C :=
+    fun _ e =>
+      match e with
+      | inl1 d => Vis (inl1 d) (fun x => Ret x)
+      | inr1 e => translate inr1 (h _ e)
+      end.
+
+  (* The interpreted bodies. *)
+  Definition ctxI : D ~> ctree (D +' F) C :=
+    fun _ d => interp keep_call (ctx _ d).
+
+  Lemma interp_mrecS_branch' {Z} (c : B Z) :
+    interp_mrecS ctxI (branch c : ctree _ C Z) ≃ (branch c : ctree F C Z).
+  Proof.
+    unfold branch. rewrite interp_mrecS_br.
+    apply sbisim_br_id. intros x.
+    rewrite interp_mrecS_ret. apply sbisim_guard.
+  Qed.
+
+  Lemma interp_keep_call {X Z} (d : D Z) (k : Z -> ctree (D +' E) B X) :
+    interp keep_call (Vis (inl1 d) k)
+      ≅ Vis (inl1 d) (fun x => Guard (interp keep_call (k x))).
+  Proof.
+    rewrite interp_vis. cbn.
+    rewrite bind_vis. step. constructor. intros x.
+    rewrite bind_ret_l. reflexivity.
+  Qed.
+
+  Lemma interp_keep_ext {X Z} (e : E Z) (k : Z -> ctree (D +' E) B X) :
+    interp keep_call (Vis (inr1 e) k)
+      ≅ CTree.bind (translate inr1 (h _ e))
+          (fun x => Guard (interp keep_call (k x))).
+  Proof. rewrite interp_vis. reflexivity. Qed.
+
+  Lemma interp_interp_mrecS_aux {X} :
+    forall (u u' : ctree (D +' E) B X),
+      gframes u u' ->
+      Guard (interp h (interp_mrecS ctx u))
+        ≃ Guard (interp_mrecS ctxI (interp keep_call u')).
+  Proof.
+    intros u u' G. apply sbisim_sbisim'. red.
+    revert u u' G.
+    coinduction R CIH. intros u u' G side.
+    cbn [o2n_S].
+    apply step_sb'_guard.
+    revert side. apply gframes_gstep in G.
+    induction G as [x u u' EQ EQ' | u u' EQ EQ' | t t' u u' EQ EQ' G
+                   | t t' u u' EQ EQ' G | Z e k k' u u' EQ EQ' G
+                   | Z c k k' u u' EQ EQ' G | u t' u' EQ' G IH];
+      intros side.
+    - rewrite EQ, EQ', interp_mrecS_ret, !interp_ret, interp_mrecS_ret.
+      reflexivity.
+    - rewrite EQ, EQ', interp_mrecS_stuck, !interp_stuck, interp_mrecS_stuck.
+      reflexivity.
+    - rewrite EQ, EQ', interp_mrecS_step, !interp_step, interp_guard,
+        interp_mrecS_step, interp_mrecS_guard.
+      apply (b_chain R). apply step_sb'_step; [constructor |].
+      intros side'. apply (b_chain R). apply step_sb'_guard.
+      apply CIH. exact G.
+    - rewrite EQ, EQ', interp_mrecS_guard, !interp_guard, interp_mrecS_guard.
+      apply CIH. exact G.
+    - destruct e as [d | e].
+      + (* a call *)
+        rewrite EQ, EQ', interp_mrecS_call, interp_step, interp_guard,
+          interp_keep_call, interp_mrecS_call.
+        unfold ctxI at 2.
+        assert (EQB :
+          CTree.bind (interp keep_call (ctx Z d))
+            (fun x => Guard (interp keep_call (k' x)))
+          ≅ interp keep_call (CTree.bind (ctx Z d) (fun x => Guard (k' x)))).
+        { rewrite interp_bind. upto_bind_eq. intros x.
+          rewrite interp_guard. reflexivity. }
+        rewrite EQB.
+        apply (b_chain R). apply step_sb'_step; [constructor |].
+        intros side'. apply step_sb'_guard_l'. intros side''.
+        apply CIH.
+        eapply gf_bind; [reflexivity | reflexivity |].
+        intros z. eapply gf_guard; [reflexivity | apply G].
+      + (* another event *)
+        rewrite EQ, EQ', interp_mrecS_ext, interp_vis,
+          interp_keep_ext, interp_mrecS_bind.
+        apply (sb'_clo_bind_lift_eq (R := R)).
+        * symmetry. apply interp_mrecS_translate.
+        * intros side' x.
+          rewrite interp_guard, interp_mrecS_guard.
+          apply step_sb'_guard_l'. intros side''.
+          apply CIH. apply G.
+    - (* a choice *)
+      rewrite EQ, EQ', interp_mrecS_br, !interp_br.
+      unfold Monad.bind, Monad_ctree. rewrite interp_mrecS_bind.
+      apply (sb'_clo_bind_lift_eq (R := R)).
+      * symmetry. apply interp_mrecS_branch'.
+      * intros side' x.
+        rewrite interp_guard, interp_mrecS_guard.
+        apply step_sb'_guard_l'. intros side''.
+        apply CIH. apply G.
+    - rewrite EQ', interp_guard, interp_mrecS_guard.
+      apply step_sb'_guard_r'. exact IH.
+  Qed.
+
+  Theorem interp_interp_mrecS {X} (t : ctree (D +' E) B X) :
+    interp h (interp_mrecS ctx t) ≃ interp_mrecS ctxI (interp keep_call t).
+  Proof.
+    rewrite <- (sbisim_guard (interp h (interp_mrecS ctx t))).
+    rewrite <- (sbisim_guard (interp_mrecS ctxI (interp keep_call t))).
+    apply interp_interp_mrecS_aux, gframes_refl.
+  Qed.
+
+  Corollary interp_mrecS_knot {Z} (d : D Z) :
+    interp h (mrecS ctx d) ≃ mrecS ctxI d.
+  Proof. apply interp_interp_mrecS. Qed.
+
+End Stateless.
