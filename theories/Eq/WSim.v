@@ -1897,6 +1897,16 @@ Section Rules.
     intros l u TR. eapply trans_br; exact TR.
   Qed.
 
+  (* the congruence: every branch of the target has a branch of the source *)
+  Lemma wsim_br {Z Z'} (c : C Z) (d : D Z')
+    (k : Z -> ctree E C X) (k' : Z' -> ctree F D Y) :
+    (forall x, exists y, wsimR (Active (k x)) (Active (k' y))) ->
+    wsimR (Active (Br c k)) (Active (Br d k')).
+  Proof.
+    intros H. apply wsim_br_l. intros x. destruct (H x) as (y & SIM).
+    eapply wsim_br_r. exact SIM.
+  Qed.
+
   (* events: related questions, and continuations related for every pair
      of related answers; every answer of the target has one *)
   Lemma wsim_passive {Z Z'} (e : E Z) (f : F Z')
