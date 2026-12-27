@@ -42,8 +42,6 @@ answered by [wtrans].
 |*)
 From Coinduction Require Import all.
 
-From ITree Require Import Core.Subevent.
-
 From CTree Require Import
      CTree
      Eq.Equ

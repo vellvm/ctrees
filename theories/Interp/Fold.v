@@ -4,10 +4,6 @@ From ExtLib Require Import
      Structures.Functor
      Structures.Monad.
 
-From ITree Require Import
-     Basics.Basics
-     Core.Subevent.
-
 From CTree Require Import
      CTreeDefinitions
      CTree Eq.

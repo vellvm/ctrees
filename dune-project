@@ -20,8 +20,7 @@
   (coq-ext-lib (>= 0.11.3))
   (rocq-coinduction (>= 1.21))
   (rocq-relation-algebra (>= 1.8.0))
-  (rocq-equations (>= 1.3.1))
-  rocq-itree)
+  (rocq-equations (>= 1.3.1)))
  (tags (
    "category:CS/Semantics and Compilation/Semantics"
    "category:CS/Concurrency/Theory of concurrent systems"
@@ -33,3 +32,14 @@
    "logpath:CTree"
  ))
 )
+
+(package
+ (name ctree-itree-compat)
+ (synopsis "Embedding Interaction Trees into Choice Trees")
+ (version 2.0-dev)
+ (depends
+  (rocq-ctree (= :version))
+  rocq-itree
+  (rocq-core (>= 9.2))
+  (rocq-stdlib (>= 9.0)))
+ (tags ("logpath:CTreeITreeCompat")))

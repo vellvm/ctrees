@@ -40,10 +40,6 @@ From Stdlib Require Import Fin.
 
 From Coinduction Require Import all.
 
-From ITree Require Import
-     Core.Subevent
-     Indexed.Sum.
-
 From CTree Require Import
      CTree Eq.Equ.
 

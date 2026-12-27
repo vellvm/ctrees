@@ -13,7 +13,6 @@ We develop in this file the [head] function to compute this prefix.
 .. coq:: none
 |*)
 
-From ITree Require Import Core.Subevent.
 From CTree Require Import
 	CTree Eq.
 

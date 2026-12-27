@@ -5,11 +5,6 @@ From ExtLib Require Import
      Structures.Functor
      Structures.Monad.
 
-From ITree Require Import
-     Events.State
-     CategoryOps.
-Import Basics.Monads.
-
 From CTree Require Import
      CTree
      Fold
@@ -22,6 +17,7 @@ From CTree Require Import
      Eq.MainAltEquiv.TransEquiv
      Eq.MainAltEquiv.SSimEquiv
      Eq.MainAltEquiv.SBisimEquiv.
+Import CTree.Utils.Iteration.Monads.
 
 Import SBisimNotations.
 Import MonadNotation.
@@ -88,7 +84,7 @@ Section State.
 
   Definition run_state {E C}
     : ctree (stateE +' E) C ~> stateT S (ctree E C) :=
-    fold_state (case_ h_state pure_state) pure_state_choice.
+    fold_state (case_sum1 h_state pure_state) pure_state_choice.
 
 End State.
 
@@ -122,7 +118,7 @@ Section State.
   Lemma unfold_fold_state (t : ctree E C R) (s : S) :
     fold_state h g t s ≅ fold_state_ h g t s.
   Proof.
-    unfold fold_state, fold, MonadIter_stateT0, iter, MonadIter_ctree, Basics.iter.
+    unfold fold_state, fold, MonadIter_stateT0, iter, MonadIter_ctree, Iteration.iter.
     rewrite unfold_iter at 1.
     cbn.
     rewrite bind_bind.
@@ -232,7 +228,7 @@ Section State.
   Lemma unfold_interp_state `{C-<D} (t : ctree E C R) (s : S) :
     interp_state h t s ≅ interp_state_ h t s.
   Proof.
-    unfold interp_state, interp, MonadIter_stateT0, fold, MonadIter_ctree, Basics.iter.
+    unfold interp_state, interp, MonadIter_stateT0, fold, MonadIter_ctree, Iteration.iter.
     rewrite unfold_iter at 1.
     cbn.
     rewrite bind_bind.
@@ -355,7 +351,7 @@ Section State.
   Lemma unfold_refine_state `{E-<F} (t : ctree E C R) (s : S) :
     refine_state g t s ≅ refine_state_ g t s.
   Proof.
-    unfold refine_state, refine, MonadIter_stateT0, fold, MonadIter_ctree, Basics.iter.
+    unfold refine_state, refine, MonadIter_stateT0, fold, MonadIter_ctree, Iteration.iter.
     rewrite unfold_iter at 1.
     cbn.
     rewrite !bind_bind.
@@ -571,7 +567,7 @@ Theorem ssim_interp_state_h {E F1 F2 C D1 D2 X St St'}
   interp_state h t st0 (≲L) interp_state h' t st'0.
 Proof.
   intros * HL Hh * ST.
-  unfold interp_state, interp, fold, Basics.iter, MonadIter_stateT0, Basics.iter, MonadIter_ctree.
+  unfold interp_state, interp, fold, Iteration.iter, MonadIter_stateT0, Iteration.iter, MonadIter_ctree.
   eapply ssim_iter with
     (Ra := fun '(st, t) '(st', t') => Rs st st' /\ t ≅ t')
     (Rb := fun b b' => L (val b) (val b')).

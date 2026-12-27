@@ -14,12 +14,8 @@ From ExtLib Require Import
      Data.Monads.StateMonad
      Data.List
      Data.Map.FMapAList.
-
-From ITree Require Import
-     ITree
-     Basics.CategoryKleisli
-     Events.State
-     Events.MapDefault.
+From ExtLib Require
+     Structures.Maps.
 
 From Coinduction Require Import all.
 
@@ -115,7 +111,7 @@ Section Semantics.
   Definition handle_imp : MemE ~> Monads.stateT env (ctree void1 B2) :=
     fun _ e s =>
       match e with
-      | rd x => Ret (s, lookup_default x 0 s)
+      | rd x => Ret (s, match Maps.lookup x s with Some v => v | None => 0%nat end)
       | wr x v => Ret (Maps.add x v s, tt)
       end.
 

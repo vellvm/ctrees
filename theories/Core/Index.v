@@ -1,4 +1,4 @@
-From ITree Require Import Basics Indexed.Sum.
+From CTree.Event Require Import Sum.
 From CTree Require Import Utils.Utils.
 
 Section Index.

@@ -2,10 +2,6 @@ From Stdlib Require Import Basics Fin.
 
 From Coinduction Require Import all.
 
-From ITree Require Import
-     Basics.CategoryTheory
-     Basics.CategoryKleisli.
-
 From CTree Require Import
      CTree
      Utils

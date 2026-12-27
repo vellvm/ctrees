@@ -4,10 +4,6 @@ From ExtLib Require Import
      Structures.Functor
      Structures.Monad.
 
-From ITree Require Import
-     Basics.Basics
-     Core.Subevent.
-
 From CTree Require Import
   CTree
   Eq
@@ -56,7 +52,7 @@ Section FoldCTree.
     Lemma unfold_fold_ctree (t: ctree E C X):
       fold_ctree t ≅ fold_ctree_ t.
     Proof.
-      unfold fold_ctree, fold, Basics.iter, MonadIter_ctree, mbr, MonadBr_ctree, CTree.branch.
+      unfold fold_ctree, fold, Iteration.iter, MonadIter_ctree, mbr, MonadBr_ctree, CTree.branch.
       rewrite unfold_iter.
       destruct (observe t); cbn.
       - now rewrite ?bind_ret_l.
@@ -127,7 +123,7 @@ Section FoldCTree.
     Lemma unfold_interp `{C -< D} (t: ctree E C X):
       interp h t ≅ interp_ h t.
     Proof.
-      unfold interp,fold, Basics.iter, MonadIter_ctree, mbr, MonadBr_ctree, CTree.branch.
+      unfold interp,fold, Iteration.iter, MonadIter_ctree, mbr, MonadBr_ctree, CTree.branch.
       rewrite unfold_iter.
       destruct (observe t); cbn.
       - now rewrite ?bind_ret_l.
@@ -203,7 +199,7 @@ Section FoldCTree.
     Lemma unfold_refine `{E -< F} (t: ctree E C X):
       refine g t ≅ refine_ g t.
     Proof.
-      unfold refine,fold, Basics.iter, MonadIter_ctree, mbr, MonadBr_ctree, CTree.branch.
+      unfold refine,fold, Iteration.iter, MonadIter_ctree, mbr, MonadBr_ctree, CTree.branch.
       rewrite unfold_iter.
       destruct (observe t); cbn.
       - now rewrite ?bind_ret_l.

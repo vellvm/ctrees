@@ -13,7 +13,7 @@ From CTree Require Import
      Interp.FoldCTree
      Interp.FoldStateT.
 
-Import ITree.Basics.Basics.Monads.
+Import CTree.Utils.Iteration.Monads.
 Import MonadNotation.
 Open Scope monad_scope.
 

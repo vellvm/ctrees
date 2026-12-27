@@ -19,10 +19,6 @@ From ExtLib Require Import
      Structures.Functor
      Structures.Monad.
 
-From ITree Require Import
-     Basics.Basics.
-Import Basics.Monads.
-
 From Coinduction Require Import all.
 
 From CTree Require Import
@@ -34,6 +30,7 @@ From CTree Require Import
      Interp.Recursion
      Interp.RecursionFacts
      Interp.WSimRec.
+Import CTree.Utils.Iteration.Monads.
 
 Import CTreeNotations.
 Import EquNotations.

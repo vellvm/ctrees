@@ -26,9 +26,6 @@ From Equations Require Import Equations.
 
 Unset Auto Template Polymorphism.
 
-From ITree Require Import
-     State.
-
 From CTree Require Import
   CTree
 	Eq

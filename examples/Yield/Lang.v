@@ -13,15 +13,10 @@ From ExtLib Require Import
      Data.Monads.StateMonad
      Data.List
      Data.Map.FMapAList.
+From ExtLib Require
+     Structures.Maps.
 
 Unset Auto Template Polymorphism.
-
-From ITree Require Import
-     ITree
-     Basics.CategoryKleisli
-     Events.State
-     Events.StateFacts
-     Events.MapDefault.
 
 From Coinduction Require Import all.
 
@@ -141,7 +136,7 @@ Section Denote1.
   Definition handle_state : MemE ~> Monads.stateT env (ctree void1 Bn) :=
     fun _ e s =>
       match e with
-      | rd x => Ret (s, lookup_default x 0%nat s)
+      | rd x => Ret (s, match Maps.lookup x s with Some v => v | None => 0%nat end)
       | wr x v => Ret (Maps.add x v s, tt)
       end.
 

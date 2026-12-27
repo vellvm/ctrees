@@ -12,14 +12,9 @@
       url = "github:damien-pous/relation-algebra/v1.9.2";
       flake = false;
     };
-    # InteractionTrees, built with the dune files generated below.
-    itree-repo = {
-      url = "github:rogerburtonpatel/InteractionTrees/new-coinduction";
-      flake = false;
-    };
   };
 
-  outputs = { self, nixpkgs, flake-utils, coinduction-repo, relation-algebra-repo, itree-repo }:
+  outputs = { self, nixpkgs, flake-utils, coinduction-repo, relation-algebra-repo }:
     flake-utils.lib.eachDefaultSystem (system:
       let
         pkgs = import nixpkgs { inherit system; };
@@ -54,37 +49,9 @@
           mlPlugin = true;
           propagatedBuildInputs = [ rocqPkgs.stdlib ];
         };
-
-        itree = rocqPkgs.mkRocqDerivation {
-          owner = "rogerburtonpatel";
-          pname = "itree";
-          version = "new-coinduction";
-          opam-name = "rocq-itree";
-          useDune = true;
-          src = itree-repo;
-          overrideNativeBuildInputs = duneNativeBuildInputs;
-          propagatedBuildInputs = [ rocqPkgs.stdlib rocqPkgs.ExtLib coinduction ];
-          postPatch = ''
-            find . -name dune -not -path ./theories/dune -delete
-            rm -f *.opam *.opam.template
-            cat > dune-project <<'EOF'
-            (lang dune 3.25)
-            (using rocq 0.14)
-            (name rocq-itree)
-            (package (name rocq-itree))
-            EOF
-            cat > theories/dune <<'EOF'
-            (include_subdirs qualified)
-            (rocq.theory
-             (name ITree)
-             (package rocq-itree)
-             (theories Stdlib ExtLib Coinduction))
-            EOF
-          '';
-        };
       in rec {
         packages = {
-          inherit coinduction relation-algebra itree;
+          inherit coinduction relation-algebra;
           default = rocqPkgs.mkRocqDerivation {
             owner = "vellvm";
             pname = "ctrees";
@@ -94,7 +61,7 @@
             src = ./.;
             overrideNativeBuildInputs = duneNativeBuildInputs;
             propagatedBuildInputs = with rocqPkgs; [
-              stdlib ExtLib equations coinduction relation-algebra itree
+              stdlib ExtLib equations coinduction relation-algebra
             ];
           };
         };

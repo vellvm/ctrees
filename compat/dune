@@ -1,0 +1,4 @@
+(rocq.theory
+ (name CTreeITreeCompat)
+ (package ctree-itree-compat)
+ (theories CTree ITree Stdlib Coinduction RelationAlgebra ExtLib))

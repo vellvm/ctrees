@@ -23,7 +23,8 @@ br.
 .. coq:: none
 |*)
 
-From ITree Require Import Basics.Basics Core.Subevent Indexed.Sum.
+From CTree.Event Require Import Sum Function Subevent.
+From CTree.Utils Require Import Iteration.
 
 From CTree Require Export
 	   Utils.Utils.

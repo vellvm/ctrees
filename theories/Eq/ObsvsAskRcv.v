@@ -15,8 +15,6 @@ From Stdlib Require Import Basics Program.Equality.
 
 From Coinduction Require Import all.
 
-From ITree Require Import Core.Subevent.
-
 From CTree Require Import
      CTree
      Eq.Shallow

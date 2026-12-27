@@ -36,8 +36,6 @@ From Stdlib Require Import
 
 From Coinduction Require Import all.
 
-From ITree Require Import Core.Subevent.
-
 From CTree Require Import
      CTree
      Utils
