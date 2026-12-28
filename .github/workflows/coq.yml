@@ -28,6 +28,14 @@ jobs:
           coq_version: ${{ matrix.coq_version }}
           ocaml_version: ${{ matrix.ocaml_version }}
           export: 'OPAMWITHTEST'
+          # The image pins a dune older than the one dune-project requires.
+          before_install: |
+            startGroup "Unpin dune"
+              opam pin remove -n -y dune
+            endGroup
+            startGroup "Print opam config"
+              opam config list; opam repo list; opam list
+            endGroup
         env:
           OPAMWITHTEST: 'true'
 
