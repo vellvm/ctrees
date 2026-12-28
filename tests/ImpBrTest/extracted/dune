@@ -39,6 +39,5 @@
     StringEnv.ml StringEnv.mli
     Subevent.ml Subevent.mli
     Sum.ml Sum.mli
-    Utils.ml Utils.mli
     Wf.ml Wf.mli
 ))

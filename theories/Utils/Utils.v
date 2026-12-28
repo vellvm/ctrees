@@ -10,20 +10,7 @@ Abbreviation fin := Fin.t.
 (** [void] is a shorthand for [Empty_set]. *)
 Abbreviation void := Empty_set.
 
-Polymorphic Class MonadTrigger (E : Type -> Type) (M : Type -> Type) : Type :=
-  mtrigger : forall {X}, E X -> M X.
-
-Polymorphic Class MonadBr (B : Type -> Type) (M : Type -> Type) : Type :=
-  mbr : forall {X}, B X -> M X.
-
-Polymorphic Class MonadStep (M : Type -> Type) : Type :=
-  mstep : M unit.
-
-Polymorphic Class MonadStuck (M : Type -> Type) : Type :=
-  mstuck : forall X, M X.
-
 Abbreviation rel X Y := (X -> Y -> Prop).
-Abbreviation rel1 E F := (forall X Y, E X -> F Y -> Prop).
 
 Ltac invert :=
   match goal with
