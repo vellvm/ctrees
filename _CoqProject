@@ -1,5 +1,6 @@
 -Q _build/default/theories CTree
 -Q _build/default/compat CTreeITreeCompat
+-Q _build/default/examples/Common CTreeExampleUtils
 -Q _build/default/examples/ImpBr CTreeImp
 -Q _build/default/tests/ImpBrTest ImpBrEx
 -Q _build/default/examples/CCS CTreeCCS

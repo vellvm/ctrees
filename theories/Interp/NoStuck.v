@@ -15,10 +15,6 @@
 
 From Stdlib Require Import Morphisms.
 
-From ExtLib Require Import
-     Structures.Functor
-     Structures.Monad.
-
 From Coinduction Require Import all.
 
 From CTree Require Import

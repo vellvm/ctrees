@@ -17,7 +17,6 @@
  (depends
   (rocq-core (>= 9.2))
   (rocq-stdlib (>= 9.0))
-  (coq-ext-lib (>= 0.11.3))
   (rocq-coinduction (>= 1.21))
   (rocq-relation-algebra (>= 1.8.0))
   (rocq-equations (>= 1.3.1)))
@@ -40,6 +39,7 @@
  (depends
   (rocq-ctree (= :version))
   rocq-itree
+  (coq-ext-lib (>= 0.11.3))
   (rocq-core (>= 9.2))
   (rocq-stdlib (>= 9.0)))
  (tags ("logpath:CTreeITreeCompat")))

@@ -61,7 +61,7 @@
             src = ./.;
             overrideNativeBuildInputs = duneNativeBuildInputs;
             propagatedBuildInputs = with rocqPkgs; [
-              stdlib ExtLib equations coinduction relation-algebra
+              stdlib equations coinduction relation-algebra
             ];
           };
         };

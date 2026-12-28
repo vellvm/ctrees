@@ -4,30 +4,24 @@
   )
 (rocq.extraction
   (prelude Extract)
-  (theories CTree CTreeImp ImpBrEx Stdlib Coinduction RelationAlgebra ExtLib)
+  (theories CTree CTreeExampleUtils CTreeImp ImpBrEx Stdlib Coinduction RelationAlgebra)
   (extracted_files
-    Applicative.ml Applicative.mli
     Ascii.ml Ascii.mli
-    Basics.ml Basics.mli
     BinNat.ml BinNat.mli
     BinNums.ml BinNums.mli
     BinPos.ml BinPos.mli
     Bool.ml Bool.mli
     Byte.ml Byte.mli
-    Char0.ml Char0.mli
-    Consider.ml Consider.mli
     CTreeDefinitions.ml CTreeDefinitions.mli
+    Classes.ml Classes.mli
     Datatypes.ml Datatypes.mli
     DecidableClass.ml DecidableClass.mli
     Decimal.ml Decimal.mli
-    Extras.ml Extras.mli
     ExtrOcamlIntConv.ml ExtrOcamlIntConv.mli
     Fin.ml Fin.mli
-    FMapAList.ml FMapAList.mli
     Fold.ml Fold.mli
     FoldStateT.ml FoldStateT.mli
     Function.ml Function.mli
-    Functor.ml Functor.mli
     Hexadecimal.ml Hexadecimal.mli
     ImpBr.ml ImpBr.mli
     ImpBrEx.ml ImpBrEx.mli
@@ -36,28 +30,15 @@
     List0.ml List0.mli
     ListDef.ml ListDef.mli
     Logic.ml Logic.mli
-    Maps.ml Maps.mli
-    Monad.ml Monad.mli
-    MonadExc.ml MonadExc.mli
-    MonadPlus.ml MonadPlus.mli
-    MonadReader.ml MonadReader.mli
-    MonadState.ml MonadState.mli
-    MonadTrans.ml MonadTrans.mli
-    MonadZero.ml MonadZero.mli
-    Monoid.ml Monoid.mli
     Nat.ml Nat.mli
     Number.ml Number.mli
-    OptionMonad.ml OptionMonad.mli
     PeanoNat.ml PeanoNat.mli
     PosDef.ml PosDef.mli
-    Reducible.ml Reducible.mli
-    RelDec.ml RelDec.mli
     Specif.ml Specif.mli
     String0.ml String0.mli
-    String1.ml String1.mli
+    StringEnv.ml StringEnv.mli
     Subevent.ml Subevent.mli
     Sum.ml Sum.mli
     Utils.ml Utils.mli
     Wf.ml Wf.mli
-    Wf0.ml Wf0.mli
 ))

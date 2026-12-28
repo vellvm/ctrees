@@ -1,9 +1,5 @@
 (* begin hide *)
 
-From ExtLib Require Import
-     Structures.Functor
-     Structures.Monad.
-
 From CTree Require Import
   CTree
   Eq
@@ -115,9 +111,9 @@ Section FoldCTree.
        | StuckF => Stuck
        | GuardF t => Guard (interp h t)
        | StepF  t => Step  (Guard (interp h t))
-	     | VisF e k => bind (h _ e) (fun x => Guard (interp h (k x)))
-	     | BrF c k => bind (mbr c) (fun x => Guard (interp h (k x)))
-       end)%function.
+	     | VisF e k => h _ e >>= fun x => Guard (interp h (k x))
+	     | BrF c k => mbr c >>= fun x => Guard (interp h (k x))
+       end)%function (h in scope function_scope).
 
     (** Unfold lemma. *)
     Lemma unfold_interp `{C -< D} (t: ctree E C X):
@@ -191,9 +187,9 @@ Section FoldCTree.
        | StuckF => Stuck
        | GuardF t => Guard (refine g t)
        | StepF  t => Step  (Guard (refine g t))
-		   | VisF e k => bind (mtrigger e) (fun x => Guard (refine g (k x)))
-	     | BrF c k => bind (g _ c) (fun x => Guard (refine g (k x)))
-       end)%function.
+		   | VisF e k => mtrigger e >>= fun x => Guard (refine g (k x))
+	     | BrF c k => g _ c >>= fun x => Guard (refine g (k x))
+       end)%function (g in scope function_scope).
 
     (** Unfold lemma. *)
     Lemma unfold_refine `{E -< F} (t: ctree E C X):

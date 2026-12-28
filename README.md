@@ -20,13 +20,14 @@ To check these proofs, make `rocq-itree` available and run `dune build compat`; 
 - Compatible Rocq versions: 9.0
 - Additional dependencies:
   - dune
-  - [Extlib](https://github.com/coq-community/coq-ext-lib)
   - [Equations](https://github.com/mattam82/Coq-Equations)
   - [Coinduction](https://github.com/damien-pous/coinduction)
   - [RelationAlgebra](https://github.com/damien-pous/relation-algebra)
 - Rocq namespace: `CTree`
 - Optional package `ctree-itree-compat` (namespace `CTreeITreeCompat`): embedding of
-  [InteractionTrees](https://github.com/DeepSpec/InteractionTrees) into CTrees
+  [InteractionTrees](https://github.com/DeepSpec/InteractionTrees) into CTrees.
+  Additional dependencies: `rocq-itree` and
+  [ExtLib](https://github.com/coq-community/coq-ext-lib)
 
 ## Related papers
 
@@ -39,7 +40,7 @@ To check these proofs, make `rocq-itree` available and run `dune build compat`; 
 
 Installing the opam dependencies
 ```shell
-opam install coq-ext-lib coq-relation-algebra coq-coinduction coq-equations
+opam install coq-relation-algebra coq-coinduction coq-equations
 ```
 
 ### Obtaining the project
@@ -56,7 +57,10 @@ dune build
 ```
 
 This builds the core library, the examples and the extraction test; it does not
-need InteractionTrees.
+need InteractionTrees or ExtLib.
+
+The `.opam` files are generated from `dune-project`. After changing it, `dune build`
+fails with a diff until they are updated with `dune build @opam --auto-promote`.
 
 ### Installing
 

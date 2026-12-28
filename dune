@@ -1,6 +1,7 @@
 (alias
  (name default)
  (deps
+  (alias opam)
   (alias_rec theories/all)
   (alias_rec examples/all)
   (alias_rec tests/all)))

@@ -14,6 +14,8 @@ Unset Auto Template Polymorphism.
 From ITree Require Import
 	   ITree Eq Interp InterpFacts.
 
+From ExtLib Require Import Structures.Functor Structures.Monad.
+
 From Stdlib Require Import
 	   Morphisms Program.
 Open Scope ctree.
@@ -21,7 +23,12 @@ Open Scope ctree.
 Set Implicit Arguments.
 Set Contextual Implicit.
 
-(** ITrees' [interp] is parameterized by ITrees' own loop class. *)
+(** ITrees' [interp] is parameterized by ExtLib's [Functor] and [Monad], and by
+    ITrees' own loop class. *)
+#[local] Instance Functor_ctree_itree {E B} : ExtLib.Structures.Functor.Functor (ctree E B) :=
+  {| fmap := @CTree.map E B |}.
+#[local] Instance Monad_ctree_itree {E B} : ExtLib.Structures.Monad.Monad (ctree E B) :=
+  {| ret := fun _ x => CTreeDefinitions.Ret x; bind := @CTree.bind E B |}.
 #[local] Instance MonadIter_ctree_itree {E B} : ITree.Basics.Basics.MonadIter (ctree E B) :=
   fun R I => @CTree.iter E B R I.
 

@@ -1,8 +1,6 @@
 (* begin hide *)
 
-From ExtLib Require Import
-     Structures.Functor
-     Structures.Monad.
+From CTree.Utils Require Import Classes.
 
 From CTree Require Import
      CTreeDefinitions

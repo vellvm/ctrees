@@ -1,7 +1,3 @@
-From ExtLib Require Import
-     Structures.Functor
-     Structures.Monad.
-
 From CTree Require Import
   CTree
   Eq

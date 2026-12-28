@@ -6,14 +6,7 @@
     and its iteration instance are kept. *)
 
 (* begin hide *)
-From ExtLib Require Import
-     Structures.Functor
-     Structures.Monad.
-
-Import
-  FunctorNotation
-  MonadNotation.
-Local Open Scope monad.
+From CTree.Utils Require Import Classes.
 (* end hide *)
 
 (** ** Common monads and transformers. *)
@@ -32,8 +25,7 @@ Definition stateT (s : Type) (m : Type -> Type) (a : Type) : Type :=
   := {|
     ret _ a := fun s => ret (s, a)
   ; bind _ _ t k := fun s =>
-      sa <- t s ;;
-      k (snd sa) (fst sa)
+      Classes.bind (t s) (fun sa => k (snd sa) (fst sa))
     |}.
 
 End Monads.
@@ -57,8 +49,8 @@ Polymorphic Class MonadIter (M : Type -> Type) : Type :=
     iter (fun si =>
       let s := fst si in
       let i := snd si in
-      si' <- step i s;;
-      ret match snd si' with
-          | inl i' => inl (fst si', i')
-          | inr r => inr (fst si', r)
-          end) (s, i).
+      Classes.bind (step i s) (fun si' =>
+        ret match snd si' with
+            | inl i' => inl (fst si', i')
+            | inr r => inr (fst si', r)
+            end)) (s, i).

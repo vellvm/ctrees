@@ -1,0 +1,3 @@
+(rocq.theory
+ (name CTreeExampleUtils)
+ (theories Stdlib))
