@@ -1,11 +1,6 @@
 (** * Sums of indexed types *)
 
-(** Copied from DeepSpec/InteractionTrees, [theories/Indexed/Sum.v], revision
-    90a19f6eedf1899fe04e13c679ba65722fda5bd4 (MIT license, see [LICENSE]),
-    except for the relations and effect classes at the end of the file. *)
-
-(** In the context of interaction trees, events can be combined
-    using this sum type. *)
+(** [sum1] combines two event families. *)
 
 (* begin hide *)
 Set Implicit Arguments.

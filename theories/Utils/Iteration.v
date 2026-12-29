@@ -1,10 +1,5 @@
 (** * Loop operator and state monad transformer *)
 
-(** Copied from DeepSpec/InteractionTrees, [theories/Basics/Basics.v],
-    revision 90a19f6eedf1899fe04e13c679ba65722fda5bd4
-    (MIT license, see [LICENSE]). Only [MonadIter], the [stateT] transformer
-    and its iteration instance are kept. *)
-
 (* begin hide *)
 From CTree.Utils Require Import Classes.
 (* end hide *)

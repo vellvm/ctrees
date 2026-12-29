@@ -1,10 +1,6 @@
 (** * Extensible effects *)
 
-(** Adapted from DeepSpec/InteractionTrees, [theories/Core/Subevent.v] and the
-    [ReSum] instances of [theories/Basics/CategoryOps.v], revision
-    90a19f6eedf1899fe04e13c679ba65722fda5bd4 (MIT license, see [LICENSE]).
-    The generic categorical [ReSum] class is specialized here to indexed
-    functions. *)
+(** [Subevent] specializes [ReSum] to indexed functions. *)
 
 (** Notations to handle large sums and classes for extensible effects. *)
 

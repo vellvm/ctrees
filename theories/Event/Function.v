@@ -1,10 +1,5 @@
 (** * Indexed functions *)
 
-(** Copied from DeepSpec/InteractionTrees, [theories/Indexed/Function.v]
-    (and the [~>] notation from [theories/Basics/Basics.v]), revision
-    90a19f6eedf1899fe04e13c679ba65722fda5bd4 (MIT license, see [LICENSE]).
-    The category typeclass instances are omitted. *)
-
 (** Indexed functions have type [E ~> F], i.e., [forall T, E T -> F T],
     for some [E] and [F]. *)
 

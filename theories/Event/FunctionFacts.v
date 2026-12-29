@@ -1,9 +1,5 @@
 (** * Theorems for [CTree.Event.Function] *)
 
-(** Copied from DeepSpec/InteractionTrees, [theories/Indexed/FunctionFacts.v],
-    revision 90a19f6eedf1899fe04e13c679ba65722fda5bd4
-    (MIT license, see [LICENSE]). *)
-
 (* begin hide *)
 From Stdlib Require Import
      Setoid
