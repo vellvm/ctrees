@@ -1,6 +1,6 @@
 (** * Environments mapping string variables to [nat]
 
-    Association lists shared by the example languages. A variable absent from
+    Association lists from variables to values. A variable absent from
     the environment reads as [0]; [update] removes every previous binding of the
     key, so that overwriting a variable twice is an equality of environments. *)
 

@@ -16,7 +16,7 @@ From CTree Require Import
      Interp.FoldCTree
      Interp.FoldStateT.
 
-From CTreeExampleUtils Require StringEnv.
+From CTree.Utils Require StringEnv.
 
 Import ListNotations.
 Import CTreeNotations.

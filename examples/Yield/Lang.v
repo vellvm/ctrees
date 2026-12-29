@@ -21,7 +21,7 @@ From CTreeYield Require Import
      Par
      Util.
 
-From CTreeExampleUtils Require StringEnv.
+From CTree.Utils Require StringEnv.
 
 From Equations Require Import Equations.
 

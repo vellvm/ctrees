@@ -1,4 +1,4 @@
 (rocq.theory
   (name CTreeImp)
-  (theories CTree CTreeExampleUtils Stdlib Coinduction RelationAlgebra)
+  (theories CTree Stdlib Coinduction RelationAlgebra)
 )

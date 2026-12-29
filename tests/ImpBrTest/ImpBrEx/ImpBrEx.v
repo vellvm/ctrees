@@ -1,7 +1,7 @@
 
 From Stdlib Require Import
      Strings.String.
-From CTreeExampleUtils Require StringEnv.
+From CTree.Utils Require StringEnv.
 From CTree Require Import
      CTree.
 From CTreeImp Require Import

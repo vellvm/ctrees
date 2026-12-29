@@ -4,7 +4,7 @@
   )
 (rocq.extraction
   (prelude Extract)
-  (theories CTree CTreeExampleUtils CTreeImp ImpBrEx Stdlib Coinduction RelationAlgebra)
+  (theories CTree CTreeImp ImpBrEx Stdlib Coinduction RelationAlgebra)
   (extracted_files
     Ascii.ml Ascii.mli
     BinNat.ml BinNat.mli
