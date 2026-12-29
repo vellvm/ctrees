@@ -3,8 +3,8 @@
     This module is the optional [ctree-itree-compat] bridge: it depends on
     both CTrees and the DeepSpec InteractionTrees library. The two libraries
     define distinct event sums ([CTree.Event.Sum.sum1] and
-    [ITree.Indexed.Sum.sum1]), observations and constructors, so names that
-    exist on both sides are qualified below. *)
+    [ITree.Indexed.Sum.sum1]), observations and constructors, so we distinguish
+    them below with local abbreviations and notations. *)
 
 From CTree Require Import
      CTree Eq Interp.Internalize Interp.FoldCTree.
@@ -31,28 +31,48 @@ Set Contextual Implicit.
 Notation "E +' F" := (CTree.Event.Sum.sum1 E F)
   (at level 59, right associativity) : type_scope.
 
+#[local] Abbreviation iobserve  := ITreeDefinition.observe.
+#[local] Abbreviation iinterp   := ITree.Interp.Interp.interp.
+#[local] Abbreviation iRet x    := (ITreeDefinition.Ret x).
+#[local] Abbreviation iVis e k  := (ITreeDefinition.Vis e k).
+#[local] Abbreviation iTau t    := (ITreeDefinition.Tau t).
+#[local] Abbreviation iRetF x   := (ITreeDefinition.RetF x).
+#[local] Abbreviation iTauF t   := (ITreeDefinition.TauF t).
+#[local] Abbreviation iVisF e k := (ITreeDefinition.VisF e k).
+#[local] Abbreviation iinl1 e   := (ITree.Indexed.Sum.inl1 e).
+#[local] Abbreviation iinr1 e   := (ITree.Indexed.Sum.inr1 e).
+#[local] Abbreviation cobserve  := CTreeDefinitions.observe.
+#[local] Abbreviation _cobserve := CTreeDefinitions._observe.
+#[local] Abbreviation cRet x    := (CTreeDefinitions.Ret x).
+#[local] Abbreviation cGuard t  := (CTreeDefinitions.Guard t).
+#[local] Abbreviation cVis e k  := (CTreeDefinitions.Vis e k).
+#[local] Abbreviation cinl1 e   := (CTree.Event.Sum.inl1 e).
+#[local] Abbreviation cinr1 e   := (CTree.Event.Sum.inr1 e).
+#[local] Abbreviation csubevent := CTree.Event.Subevent.subevent.
+#[local] Abbreviation ctrigger  := CTree.trigger.
+
 (** ITrees' [interp] is parameterized by ExtLib's [Functor] and [Monad], and by
     ITrees' own loop class. *)
 #[local] Instance Functor_ctree_itree {E B} : ExtLib.Structures.Functor.Functor (ctree E B) :=
   {| fmap := @CTree.map E B |}.
 #[local] Instance Monad_ctree_itree {E B} : ExtLib.Structures.Monad.Monad (ctree E B) :=
-  {| ret := fun _ x => CTreeDefinitions.Ret x; bind := @CTree.bind E B |}.
+  {| ret := fun _ x => cRet x; bind := @CTree.bind E B |}.
 #[local] Instance MonadIter_ctree_itree {E B} : ITree.Basics.Basics.MonadIter (ctree E B) :=
   fun R I => @CTree.iter E B R I.
 
 Definition h_embed {E C} : E ~> ctree E C :=
-  fun _ e => CTree.trigger e.
-Definition embed' {E} : itree E ~> ctree E B01 := ITree.Interp.Interp.interp h_embed.
+  fun _ e => ctrigger e.
+Definition embed' {E} : itree E ~> ctree E B01 := iinterp h_embed.
 
 (** The ITree sum is reflected into the CTree sum before internalization. *)
 Definition h_embed_sum {C E} : C ⊕ E ~> ctree (C +' E) B01 :=
   fun _ e => match e with
-          | ITree.Indexed.Sum.inl1 c => CTree.trigger (CTree.Event.Sum.inl1 c)
-          | ITree.Indexed.Sum.inr1 e => CTree.trigger (CTree.Event.Sum.inr1 e)
+          | iinl1 c => ctrigger (cinl1 c)
+          | iinr1 e => ctrigger (cinr1 e)
           end.
 
 Definition embed {E C} : itree (C ⊕ E) ~> ctree E (B01 +' C) :=
-  fun _ t => internalize (ITree.Interp.Interp.interp h_embed_sum t).
+  fun _ t => internalize (iinterp h_embed_sum t).
 
 Notation "t '-' l '→' u" := (trans l t u)
                               (at level 50, left associativity, only printing,
@@ -62,31 +82,17 @@ Notation "t '-' l '→' u" := (transR l t u)
                               (at level 50, left associativity, only printing,
                                 format "t  '-' l '→'  u").
 
-#[local] Abbreviation iobserve  := ITreeDefinition.observe.
-#[local] Abbreviation _iobserve := ITreeDefinition._observe.
-#[local] Abbreviation cobserve  := CTreeDefinitions.observe.
-#[local] Abbreviation _cobserve := CTreeDefinitions._observe.
-#[local] Abbreviation iRet x    := (ITreeDefinition.Ret x).
-#[local] Abbreviation iVis e k  := (ITreeDefinition.Vis e k).
-#[local] Abbreviation iTau t    := (ITreeDefinition.Tau t).
-#[local] Abbreviation iinl1 e   := (ITree.Indexed.Sum.inl1 e).
-#[local] Abbreviation iinr1 e   := (ITree.Indexed.Sum.inr1 e).
-#[local] Abbreviation cRet x    := (CTreeDefinitions.Ret x).
-#[local] Abbreviation cGuard t  := (CTreeDefinitions.Guard t).
-#[local] Abbreviation cVis e k  := (CTreeDefinitions.Vis e k).
-#[local] Abbreviation csubevent := CTree.Event.Subevent.subevent.
-
 (** Unfolding of [interp]. *)
 Definition _interp {E F C R} (f : E ~> ctree F C) (ot : itreeF E R _)
   : ctree F C R :=
   match ot with
-  | ITreeDefinition.RetF r => cRet r
-  | ITreeDefinition.TauF t => cGuard (ITree.Interp.Interp.interp f t)
-  | ITreeDefinition.VisF e k => CTree.bind (f _ e) (fun x => cGuard (ITree.Interp.Interp.interp f (k x)))
+  | iRetF r => cRet r
+  | iTauF t => cGuard (iinterp f t)
+  | iVisF e k => CTree.bind (f _ e) (fun x => cGuard (iinterp f (k x)))
   end.
 
 Lemma unfold_interp_ctree {E F C X} (h: E ~> ctree F C) (t : itree E X):
-  (ITree.Interp.Interp.interp h t ≅ _interp h (iobserve t))%ctree.
+  (iinterp h t ≅ _interp h (iobserve t))%ctree.
 Proof.
   revert t.
   coinduction R CIH.
@@ -110,9 +116,9 @@ Qed.
 (** One-step unfolding of [embed']. *)
 Abbreviation embed'_ t :=
   match iobserve t with
-  | ITreeDefinition.RetF r => cRet r
-  | ITreeDefinition.TauF t => cGuard (embed' t)
-  | ITreeDefinition.VisF e k => cVis e (fun x => cGuard (embed' (k x)))
+  | iRetF r => cRet r
+  | iTauF t => cGuard (embed' t)
+  | iVisF e k => cVis e (fun x => cGuard (embed' (k x)))
   end.
 
 Lemma unfold_embed' {E X} (t : itree E X) : (embed' t ≅ embed'_ t)%ctree.
@@ -164,13 +170,13 @@ From Stdlib Require Import Datatypes.
 
 Abbreviation embed_ t :=
   match iobserve t with
-  | ITreeDefinition.RetF r => cRet r
-  | ITreeDefinition.TauF t => cGuard (embed t)
-  | ITreeDefinition.VisF (iinl1 e) k =>
+  | iRetF r => cRet r
+  | iTauF t => cGuard (embed t)
+  | iVisF (iinl1 e) k =>
       match e,k with
       | c, k => brS c (fun x => cGuard (cGuard (embed (k x))))
       end
-  | ITreeDefinition.VisF (iinr1 e) k => CTreeDefinitions.vis e (fun x => cGuard (cGuard (embed (k x))))
+  | iVisF (iinr1 e) k => cVis (csubevent _ e) (fun x => cGuard (cGuard (embed (k x))))
   end.
 
 Lemma unfold_embed {E C X} (t : itree (C ⊕ E) X) : (embed t ≅ embed_ t)%ctree.
@@ -263,12 +269,12 @@ Proof.
     now apply CIH.
   - pose proof (equ_br_invT _ _ _ _ EQ); subst.
     apply equ_br_invE in EQ as [EQC HK].
-    cbv [CTree.Event.Subevent.subevent CTree.Event.Subevent.Subevent_inr CTree.Event.Subevent.Subevent_id] in EQC; injection EQC as EQC; subst c2.
+    cbv [csubevent CTree.Event.Subevent.Subevent_inr CTree.Event.Subevent.Subevent_id] in EQC; injection EQC as EQC; subst c2.
     constructor; intros v.
     apply CIH, equ_guard_inv, equ_guard_inv, equ_step_inv, HK.
   - pose proof (equ_vis_invT _ _ _ _ EQ); subst.
     apply equ_vis_invE in EQ as [EQE HK].
-    cbv [CTree.Event.Subevent.subevent CTree.Event.Subevent.Subevent_id] in EQE; subst e2.
+    cbv [csubevent CTree.Event.Subevent.Subevent_id] in EQE; subst e2.
     constructor; intros v.
     apply CIH, equ_guard_inv, equ_guard_inv, HK.
 Qed.
