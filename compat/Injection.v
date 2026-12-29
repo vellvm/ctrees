@@ -7,17 +7,17 @@
     exist on both sides are qualified below. *)
 
 From CTree Require Import
-	   CTree Eq Interp.Internalize Interp.FoldCTree.
+     CTree Eq Interp.Internalize Interp.FoldCTree.
 
 Unset Auto Template Polymorphism.
 
 From ITree Require Import
-	   ITree Eq Interp InterpFacts.
+     ITree Eq Interp InterpFacts.
 
 From ExtLib Require Import Structures.Functor Structures.Monad.
 
 From Stdlib Require Import
-	   Morphisms Program.
+     Morphisms Program.
 Open Scope ctree.
 
 Set Implicit Arguments.
@@ -194,15 +194,15 @@ Proof.
 Qed.
 
 #[global] Instance embed_eq {E C X}:
-	Proper (eq_itree eq ==> equ eq) (@embed E C X).
+  Proper (eq_itree eq ==> equ eq) (@embed E C X).
 Proof.
-	unfold Proper, respectful.
-	coinduction r CIH.
-	intros t u bisim.
+  unfold Proper, respectful.
+  coinduction r CIH.
+  intros t u bisim.
   rewrite (unfold_embed t), (unfold_embed u).
-	step in bisim.
-	inv bisim; try easy.
-	- cbn.
+  step in bisim.
+  inv bisim; try easy.
+  - cbn.
     constructor.
     now apply CIH.
   - destruct e; cbn.
