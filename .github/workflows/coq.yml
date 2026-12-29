@@ -16,13 +16,13 @@ jobs:
         coq_version:
           - '9.3'
         ocaml_version:
-          - '4.14-flambda'
+          - '5.4-flambda'
       max-parallel: 4
       fail-fast: false
 
     steps:
-      - uses: actions/checkout@v2
-      - uses: coq-community/docker-coq-action@v1
+      - uses: actions/checkout@v7
+      - uses: rocq-prover/docker-opam-action@v1
         with:
           opam_file: 'rocq-ctree.opam'
           coq_version: ${{ matrix.coq_version }}
