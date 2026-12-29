@@ -37,8 +37,8 @@ jobs:
               opam config list; opam repo list; opam list
             endGroup
           # Built after rocq-ctree, which must not need InteractionTrees or ExtLib.
-          # rocq-itree is not in the opam repository; the pin is the revision that
-          # theories/Event was copied from.
+          # rocq-itree is not in the opam repository; the pin is the revision
+          # listed in LICENSE.
           after_script: |
             startGroup "Install ctree-itree-compat dependencies"
               opam pin add -n -y rocq-itree git+https://github.com/DeepSpec/InteractionTrees.git#90a19f6eedf1899fe04e13c679ba65722fda5bd4

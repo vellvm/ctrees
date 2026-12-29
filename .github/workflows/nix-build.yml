@@ -13,9 +13,9 @@ jobs:
       id-token: "write"
       contents: "read"
     steps:
-    - uses: actions/checkout@v4
-    - uses: DeterminateSystems/nix-installer-action@v19
-    - uses: DeterminateSystems/magic-nix-cache-action@v13
-    - uses: DeterminateSystems/flake-checker-action@v12
+    - uses: actions/checkout@v7
+    - uses: DeterminateSystems/nix-installer-action@v23
+    - uses: DeterminateSystems/magic-nix-cache-action@v15
+    - uses: DeterminateSystems/flake-checker-action@v14
     - name: Run nix build
       run: nix build .
