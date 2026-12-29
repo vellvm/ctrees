@@ -17,9 +17,9 @@ To check these proofs, make `rocq-itree` available and run `dune build compat`; 
   - Yannick Zakowski
   - Steve Zdancewic
 - License: MIT License
-- Compatible Rocq versions: 9.0
+- Compatible Rocq versions: 9.2 or later (CI runs 9.3)
 - Additional dependencies:
-  - dune
+  - dune 3.25 or later
   - [Equations](https://github.com/mattam82/Coq-Equations)
   - [Coinduction](https://github.com/damien-pous/coinduction)
   - [RelationAlgebra](https://github.com/damien-pous/relation-algebra)
@@ -40,7 +40,7 @@ To check these proofs, make `rocq-itree` available and run `dune build compat`; 
 
 Installing the opam dependencies
 ```shell
-opam install coq-relation-algebra coq-coinduction coq-equations
+opam install dune rocq-relation-algebra rocq-coinduction rocq-equations
 ```
 
 ### Obtaining the project
@@ -77,4 +77,6 @@ opam install ./ctree-itree-compat.opam
 ```
 It is used with `From CTreeITreeCompat Require Import Injection.` To build it
 in-tree, run `dune build compat`. `opam install .` selects both packages.
+The Nix flake provides neither InteractionTrees nor ExtLib, so the bridge does not
+build in its development shell; use an opam switch.
 
