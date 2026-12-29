@@ -23,10 +23,6 @@ Notation "E1 +' E2" := (sum1 E1 E2)
 (** The empty indexed type. *)
 Variant void1 : Type -> Prop := .
 
-(** This sum type equips the space of indexed functions [_ ~> _] with
-    the structure of a cocartesian category, see [Event.Function].
- *)
-
 (* Eliminate [void1]. *)
 Polymorphic Definition elim_void1@{u v} {E : Type@{u} -> Type@{v}}
   : forall T : Type@{u}, void1 T -> E T :=

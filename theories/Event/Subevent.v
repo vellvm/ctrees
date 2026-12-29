@@ -1,7 +1,5 @@
 (** * Extensible effects *)
 
-(** [Subevent] specializes [ReSum] to indexed functions. *)
-
 (** Notations to handle large sums and classes for extensible effects. *)
 
 (* begin hide *)

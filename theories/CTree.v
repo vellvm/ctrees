@@ -1,4 +1,4 @@
-From CTree.Event Require Export Sum Function Relation FunctionFacts Subevent.
+From CTree.Event Require Export Sum Function Relation Subevent.
 From CTree.Utils Require Export Iteration.
 
 From CTree.Utils Require Export

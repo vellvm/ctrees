@@ -28,9 +28,9 @@ The following files derive from DeepSpec/InteractionTrees, revision
   theories/Event/Sum.v            from theories/Indexed/Sum.v
   theories/Event/Function.v       from theories/Indexed/Function.v
                                   and theories/Basics/Basics.v ([~>] notation)
-  theories/Event/FunctionFacts.v  from theories/Indexed/FunctionFacts.v
   theories/Event/Relation.v       from theories/Indexed/Relation.v
   theories/Event/Subevent.v       from theories/Core/Subevent.v
                                   and theories/Basics/CategoryOps.v (ReSum
                                   instances)
   theories/Utils/Iteration.v      from theories/Basics/Basics.v
+  theories/Utils/Utils.v          [sum_pred] from theories/Basics/Basics.v

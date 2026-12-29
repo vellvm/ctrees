@@ -219,8 +219,8 @@ Section State.
      | StuckF => Stuck
      | GuardF t => Guard (interp_state h t s)
      | StepF t => Step (Guard (interp_state h t s))
- 	   | VisF e k => h _ e s >>= fun xs => Guard (interp_state h (k (snd xs)) (fst xs))
-	   | BrF c k => mbr (M := stateT _ _) c s >>= fun xs => Guard (interp_state h (k (snd xs)) (fst xs))
+     | VisF e k => h _ e s >>= fun xs => Guard (interp_state h (k (snd xs)) (fst xs))
+     | BrF c k => mbr (M := stateT _ _) c s >>= fun xs => Guard (interp_state h (k (snd xs)) (fst xs))
      end)%function (h in scope function_scope).
 
   Lemma unfold_interp_state `{C-<D} (t : ctree E C R) (s : S) :
@@ -342,8 +342,8 @@ Section State.
      | StuckF => Stuck
      | GuardF t => Guard (refine_state g t s)
      | StepF t => Step (Guard (refine_state g t s))
- 	   | VisF e k => mtrigger e >>= fun x => Guard (refine_state g (k x) s)
-	   | BrF c k => g _ c s >>= fun xs => Guard (refine_state g (k (snd xs)) (fst xs))
+     | VisF e k => mtrigger e >>= fun x => Guard (refine_state g (k x) s)
+     | BrF c k => g _ c s >>= fun xs => Guard (refine_state g (k (snd xs)) (fst xs))
      end)%function (g in scope function_scope).
 
   Lemma unfold_refine_state `{E-<F} (t : ctree E C R) (s : S) :

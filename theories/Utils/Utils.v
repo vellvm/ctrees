@@ -101,7 +101,6 @@ Definition sum_rel {A1 A2 B1 B2} Ra Rb : rel (A1 + B1) (A2 + B2) :=
     | _, _ => False
     end.
 
-(* From DeepSpec/InteractionTrees, [theories/Basics/Basics.v]. *)
 Definition sum_pred {A B : Type} (PA : A -> Prop) (PB : B -> Prop) : A + B -> Prop :=
   fun x => match x with | inl a => PA a | inr b => PB b end.
 Global Hint Unfold sum_pred : core.

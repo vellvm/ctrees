@@ -23,7 +23,7 @@ Notation "E ~> F" := (forall T, E T -> F T)
   (at level 99, right associativity, only parsing) : type_scope.
 (* The same level as [->]. *)
 
-(** The name of the category. *)
+(** [E ~> F] as a named type. *)
 Definition IFun (E F : Type -> Type) : Type := E ~> F.
 
 (** Unwrap [IFun], potentially useful for type inference. *)
