@@ -7,8 +7,6 @@ From Stdlib Require Import
      Logic.Eqdep.
 
 
-From ITree Require Import Core.Subevent.
-
 From CTree Require Import
      CTree
      Utils

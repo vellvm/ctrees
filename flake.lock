@@ -35,23 +35,6 @@
         "type": "github"
       }
     },
-    "itree-repo": {
-      "flake": false,
-      "locked": {
-        "lastModified": 1793935021,
-        "narHash": "sha256-zP2jhuOWlLmr3Qj/HVqO64flAuskw7lnhPC7uQodnSY=",
-        "owner": "rogerburtonpatel",
-        "repo": "InteractionTrees",
-        "rev": "b248388e72f6b083dd3c1da543e8e675b17d2090",
-        "type": "github"
-      },
-      "original": {
-        "owner": "rogerburtonpatel",
-        "ref": "new-coinduction",
-        "repo": "InteractionTrees",
-        "type": "github"
-      }
-    },
     "nixpkgs": {
       "locked": {
         "lastModified": 1796020869,
@@ -89,7 +72,6 @@
       "inputs": {
         "coinduction-repo": "coinduction-repo",
         "flake-utils": "flake-utils",
-        "itree-repo": "itree-repo",
         "nixpkgs": "nixpkgs",
         "relation-algebra-repo": "relation-algebra-repo"
       }

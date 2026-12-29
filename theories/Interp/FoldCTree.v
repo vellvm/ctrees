@@ -1,13 +1,5 @@
 (* begin hide *)
 
-From ExtLib Require Import
-     Structures.Functor
-     Structures.Monad.
-
-From ITree Require Import
-     Basics.Basics
-     Core.Subevent.
-
 From CTree Require Import
   CTree
   Eq
@@ -56,7 +48,7 @@ Section FoldCTree.
     Lemma unfold_fold_ctree (t: ctree E C X):
       fold_ctree t ≅ fold_ctree_ t.
     Proof.
-      unfold fold_ctree, fold, Basics.iter, MonadIter_ctree, mbr, MonadBr_ctree, CTree.branch.
+      unfold fold_ctree, fold, Iteration.iter, MonadIter_ctree, mbr, MonadBr_ctree, CTree.branch.
       rewrite unfold_iter.
       destruct (observe t); cbn.
       - now rewrite ?bind_ret_l.
@@ -119,15 +111,15 @@ Section FoldCTree.
        | StuckF => Stuck
        | GuardF t => Guard (interp h t)
        | StepF  t => Step  (Guard (interp h t))
-	     | VisF e k => bind (h _ e) (fun x => Guard (interp h (k x)))
-	     | BrF c k => bind (mbr c) (fun x => Guard (interp h (k x)))
-       end)%function.
+       | VisF e k => h _ e >>= fun x => Guard (interp h (k x))
+       | BrF c k => mbr c >>= fun x => Guard (interp h (k x))
+       end)%function (h in scope function_scope).
 
     (** Unfold lemma. *)
     Lemma unfold_interp `{C -< D} (t: ctree E C X):
       interp h t ≅ interp_ h t.
     Proof.
-      unfold interp,fold, Basics.iter, MonadIter_ctree, mbr, MonadBr_ctree, CTree.branch.
+      unfold interp,fold, Iteration.iter, MonadIter_ctree, mbr, MonadBr_ctree, CTree.branch.
       rewrite unfold_iter.
       destruct (observe t); cbn.
       - now rewrite ?bind_ret_l.
@@ -195,15 +187,15 @@ Section FoldCTree.
        | StuckF => Stuck
        | GuardF t => Guard (refine g t)
        | StepF  t => Step  (Guard (refine g t))
-		   | VisF e k => bind (mtrigger e) (fun x => Guard (refine g (k x)))
-	     | BrF c k => bind (g _ c) (fun x => Guard (refine g (k x)))
-       end)%function.
+       | VisF e k => mtrigger e >>= fun x => Guard (refine g (k x))
+       | BrF c k => g _ c >>= fun x => Guard (refine g (k x))
+       end)%function (g in scope function_scope).
 
     (** Unfold lemma. *)
     Lemma unfold_refine `{E -< F} (t: ctree E C X):
       refine g t ≅ refine_ g t.
     Proof.
-      unfold refine,fold, Basics.iter, MonadIter_ctree, mbr, MonadBr_ctree, CTree.branch.
+      unfold refine,fold, Iteration.iter, MonadIter_ctree, mbr, MonadBr_ctree, CTree.branch.
       rewrite unfold_iter.
       destruct (observe t); cbn.
       - now rewrite ?bind_ret_l.

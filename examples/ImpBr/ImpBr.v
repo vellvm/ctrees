@@ -7,20 +7,6 @@ From Stdlib Require Import
      Setoid
      RelationClasses.
 
-From ExtLib Require Import
-     Data.String
-     Structures.Monad
-     Structures.Traversable
-     Data.Monads.StateMonad
-     Data.List
-     Data.Map.FMapAList.
-
-From ITree Require Import
-     ITree
-     Basics.CategoryKleisli
-     Events.State
-     Events.MapDefault.
-
 From Coinduction Require Import all.
 
 From CTree Require Import
@@ -30,9 +16,11 @@ From CTree Require Import
      Interp.FoldCTree
      Interp.FoldStateT.
 
+From CTree.Utils Require StringEnv.
+
 Import ListNotations.
-Import MonadNotation.
-Local Open Scope monad_scope.
+Import CTreeNotations.
+Local Open Scope ctree_scope.
 Local Open Scope string_scope.
 
 (*|
@@ -76,10 +64,10 @@ Section Semantics.
   Fixpoint denote_expr (e : expr) : computation value :=
     match e with
     | Var v     => trigger (rd v)
-    | Lit n     => ret n
-    | Plus a b  => l <- denote_expr a ;; r <- denote_expr b ;; ret (l + r)
-    | Minus a b => l <- denote_expr a ;; r <- denote_expr b ;; ret (l - r)
-    | Mult a b  => l <- denote_expr a ;; r <- denote_expr b ;; ret (l * r)
+    | Lit n     => Ret n
+    | Plus a b  => l <- denote_expr a ;; r <- denote_expr b ;; Ret (l + r)
+    | Minus a b => l <- denote_expr a ;; r <- denote_expr b ;; Ret (l - r)
+    | Mult a b  => l <- denote_expr a ;; r <- denote_expr b ;; Ret (l * r)
     end.
 
   Definition while (step : computation (unit + unit)) : computation unit :=
@@ -98,25 +86,25 @@ Section Semantics.
     | While t b =>
       while (v <- denote_expr t ;;
 	         if is_true v
-             then denote_imp b ;; ret (inl tt)
-             else ret (inr tt))
+             then denote_imp b ;; Ret (inl tt)
+             else Ret (inr tt))
 
     | Branch a b => br2 (denote_imp a) (denote_imp b)
 
-    | Skip => ret tt
+    | Skip => Ret tt
 
     | Block => Stuck
 
     end.
 
   (* list of key value pairs *)
-  Definition env := alist var value.
+  Definition env := list (var * value)%type.
 
   Definition handle_imp : MemE ~> Monads.stateT env (ctree void1 B2) :=
     fun _ e s =>
       match e with
-      | rd x => Ret (s, lookup_default x 0 s)
-      | wr x v => Ret (Maps.add x v s, tt)
+      | rd x => Ret (s, StringEnv.lookup x s)
+      | wr x v => Ret (StringEnv.update x v s, tt)
       end.
 
   Definition interp_imp (t : computation _) : Monads.stateT env (ctree void1 B2) unit :=
@@ -189,22 +177,6 @@ Section Theory.
     rewrite branch_block_r. reflexivity.
   Qed.
 
-  Lemma filter_filter : forall {A} f (l : list A), filter f (filter f l) = filter f l.
-  Proof.
-    intros. induction l.
-    - reflexivity.
-    - cbn. destruct (f a) eqn:?.
-      + cbn. rewrite Heqb. f_equal. apply IHl.
-      + apply IHl.
-  Qed.
-
-  Lemma alist_add_alist_add : forall {K RD_K V}, RelDec.RelDec_Correct (RD_K) ->
-    forall k v v' l, @alist_add K eq RD_K V k v (alist_add _ k v' l) = alist_add _ k v l.
-  Proof.
-    intros. unfold alist_add, alist_remove. cbn. rewrite filter_filter.
-    rewrite RelDec.rel_dec_eq_true; auto.
-  Qed.
-
 (*|
 Finally, we can put bits together to prove that the programs [p3] and [br p2 or p3]
 from Section 2 are indeed equivalent.
@@ -229,8 +201,7 @@ from Section 2 are indeed equivalent.
     cbn. rewrite bind_ret_l, sbisim_guard.  
     cbn. rewrite interp_state_ret. 
     apply sbisim_gguard, sbisim_ret. 
-    rewrite alist_add_alist_add; [reflexivity |].
-    apply RelDec_Correct_string.
+    now rewrite StringEnv.update_update.
   Qed.
 
 End Theory.

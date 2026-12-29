@@ -26,8 +26,8 @@ From RelationAlgebra Require Import
 #[local] Set Warnings "notation-incompatible-prefix".
 
 From CTreeCCS Require Import
-     Syntax.
-From CTree Require Import Head.
+     Syntax
+     Head.
 
 From CTree Require Import
      CTree

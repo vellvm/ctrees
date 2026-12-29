@@ -1,12 +1,6 @@
 (* begin hide *)
 
-From ExtLib Require Import
-     Structures.Functor
-     Structures.Monad.
-
-From ITree Require Import
-     Basics.Basics
-     Core.Subevent.
+From CTree.Utils Require Import Classes.
 
 From CTree Require Import
      CTreeDefinitions

@@ -6,22 +6,7 @@ From Stdlib Require Import
      Setoid
      RelationClasses.
 
-From ExtLib Require Import
-     Data.String
-     Structures.Monad
-     Structures.Traversable
-     Data.Monads.StateMonad
-     Data.List
-     Data.Map.FMapAList.
-
 Unset Auto Template Polymorphism.
-
-From ITree Require Import
-     ITree
-     Basics.CategoryKleisli
-     Events.State
-     Events.StateFacts
-     Events.MapDefault.
 
 From Coinduction Require Import all.
 
@@ -36,11 +21,13 @@ From CTreeYield Require Import
      Par
      Util.
 
+From CTree.Utils Require StringEnv.
+
 From Equations Require Import Equations.
 
 Import ListNotations.
 Import CTreeNotations.
-Local Open Scope monad_scope.
+Local Open Scope ctree_scope.
 Local Open Scope string_scope.
 
 (** Imp manipulates a countable set of variables represented as [string]s: *)
@@ -80,16 +67,16 @@ Section Denote1.
 
   Fixpoint denote_expr (e : expr) : ctree E void1 value :=
     match e with
-    | Var v     => x <- trigger (rd v) ;; trigger Yield;; ret x
-    | Lit n     => ret n
-    | Plus a b  => l <- denote_expr a ;; r <- denote_expr b ;; ret (l + r)%nat
-    | Minus a b => l <- denote_expr a ;; r <- denote_expr b ;; ret (l - r)
-    | Mult a b  => l <- denote_expr a ;; r <- denote_expr b ;; ret (l * r)
+    | Var v     => x <- trigger (rd v) ;; trigger Yield;; Ret x
+    | Lit n     => Ret n
+    | Plus a b  => l <- denote_expr a ;; r <- denote_expr b ;; Ret (l + r)%nat
+    | Minus a b => l <- denote_expr a ;; r <- denote_expr b ;; Ret (l - r)
+    | Mult a b  => l <- denote_expr a ;; r <- denote_expr b ;; Ret (l * r)
     end.
 
   Fixpoint denote_imp (s : stmt) : ctree E void1 unit :=
     match s with
-    | Assign x e =>  v <- denote_expr e ;; u <- trigger (wr x v) ;; ret u
+    | Assign x e =>  v <- denote_expr e ;; u <- trigger (wr x v) ;; Ret u
     | Seq a b    =>  denote_imp a ;; denote_imp b
     | If i t e   =>
         v <- denote_expr i ;;
@@ -98,8 +85,8 @@ Section Denote1.
     | While t b =>
         while (v <- denote_expr t ;;
 	           if is_true v
-               then denote_imp b ;; ret (inl tt)
-               else ret (inr tt))
+               then denote_imp b ;; Ret (inl tt)
+               else Ret (inr tt))
 
     | Fork t1 t2 =>
         b <- trigger Par.Fork;;
@@ -107,7 +94,7 @@ Section Denote1.
         | true => denote_imp t1
         | false => denote_imp t2
         end
-    | Skip => ret tt
+    | Skip => Ret tt
     | YieldS => trigger Yield
     end.
 
@@ -118,7 +105,7 @@ Section Denote1.
     fun _ e =>
       match e with
       | inl1 y => trigger y
-      | inr1 (inl1 s) => match s with Spawn => ret tt end (* erase spawn events *)
+      | inr1 (inl1 s) => match s with Spawn => Ret tt end (* erase spawn events *)
       | inr1 (inr1 m) => trigger m
       end.
 
@@ -128,7 +115,7 @@ Section Denote1.
   Definition handle_yield : (yieldE +' MemE) ~> ctree MemE Bn :=
     fun _ e =>
       match e with
-      | inl1 s => match s with Yield => ret tt end (* erase yield events *)
+      | inl1 s => match s with Yield => Ret tt end (* erase yield events *)
       | inr1 m => trigger m
       end.
 
@@ -136,13 +123,13 @@ Section Denote1.
     Fold.interp handle_yield (T:=unit).
 
   (* list of key value pairs *)
-  Definition env := alist var value.
+  Definition env := list (var * value)%type.
 
   Definition handle_state : MemE ~> Monads.stateT env (ctree void1 Bn) :=
     fun _ e s =>
       match e with
-      | rd x => Ret (s, lookup_default x 0%nat s)
-      | wr x v => Ret (Maps.add x v s, tt)
+      | rd x => Ret (s, StringEnv.lookup x s)
+      | wr x v => Ret (StringEnv.update x v s, tt)
       end.
 
   Definition interp_imp (t : stmt) : Monads.stateT env (ctree void1 Bn) unit :=
@@ -401,7 +388,7 @@ Section Denote1.
 
   Lemma assign_equ :
     interp_concurrency (Assign "x" (Lit 2)) ≅
-                       (vis (wr "x" 2) (fun _ => Guard (ret tt))).
+                       (vis (wr "x" 2) (fun _ => Guard (Ret tt))).
   Proof.
     unfold interp_concurrency. cbn.
 
@@ -418,7 +405,7 @@ Section Denote1.
   Lemma fork_assign_assign_equ :
     interp_concurrency (Fork (Assign "x" (Lit 2))
                              (Assign "x" (Lit 1%nat))) ≅
-                       trigger Spawn;; (vis (wr "x" 1%nat) (fun _ => (Guard (trigger Yield;; br1 ((vis (wr "x" 2) (fun _ => Guard (ret tt)))))))).
+                       trigger Spawn;; (vis (wr "x" 1%nat) (fun _ => (Guard (trigger Yield;; br1 ((vis (wr "x" 2) (fun _ => Guard (Ret tt)))))))).
   Proof.
     unfold interp_concurrency. cbn.
 
@@ -449,22 +436,6 @@ Section Denote1.
     step. constructor.
 
     rewrite rewrite_schedule. simp schedule_match. reflexivity.
-  Qed.
-
-  Lemma filter_filter : forall {A} f (l : list A), filter f (filter f l) = filter f l.
-  Proof.
-    intros. induction l.
-    - reflexivity.
-    - cbn. destruct (f a) eqn:?.
-      + cbn. rewrite Heqb. f_equal. apply IHl.
-      + apply IHl.
-  Qed.
-
-  Lemma alist_add_alist_add : forall {K RD_K V}, RelDec.RelDec_Correct (RD_K) ->
-                                            forall k v v' l, @alist_add K eq RD_K V k v (alist_add _ k v' l) = alist_add _ k v l.
-  Proof.
-    intros. unfold alist_add, alist_remove. cbn. rewrite filter_filter.
-    rewrite RelDec.rel_dec_eq_true; auto.
   Qed.
 
   Lemma interp_fork_assign_assign s :
@@ -505,7 +476,7 @@ Section Denote1.
     repeat (cbn; rewrite ?bind_bind, ?bind_ret_l, ?bind_guard, ?sbisim_guard, ?interp_guard, ?interp_state_guard).
     rewrite ?interp_ret, ?interp_state_ret.
     apply sbisim_ret. cbn.
-    rewrite alist_add_alist_add. 2: apply RelDec_Correct_string. reflexivity.
+    now rewrite StringEnv.update_update.
   Qed.
 
 End Denote1.

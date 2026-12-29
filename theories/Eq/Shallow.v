@@ -11,10 +11,6 @@
  *)
 
 (* begin hide *)
-From ITree Require Import
-     Core.Subevent
-     Indexed.Sum.
-
 From CTree Require Import
      CTree.
 

@@ -12,14 +12,6 @@ From Stdlib Require Import Program.Equality.
 
 From Coinduction Require Import all.
 
-From ExtLib Require Import
-     Structures.Monad.
-
-From ITree Require Import
-     Basics.Basics
-     Core.Subevent
-     Indexed.Sum.
-
 From CTree Require Import
      CTree
      Eq

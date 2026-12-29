@@ -1,8 +1,4 @@
 
-From ExtLib Require Import
-     Structures.Functor
-     Structures.Monad.
-
 From CTree Require Import
      Eq
      Eq.Main.Epsilon
@@ -13,9 +9,7 @@ From CTree Require Import
      Interp.FoldCTree
      Interp.FoldStateT.
 
-Import ITree.Basics.Basics.Monads.
-Import MonadNotation.
-Open Scope monad_scope.
+Import CTree.Utils.Iteration.Monads.
 
 
 Theorem refine_ctree_ssim {E B B' X} :

@@ -1,24 +1,79 @@
+(** * Embedding Interaction Trees into Choice Trees
+
+    This module is the optional [ctree-itree-compat] bridge: it depends on
+    both CTrees and the DeepSpec InteractionTrees library. The two libraries
+    define distinct event sums ([CTree.Event.Sum.sum1] and
+    [ITree.Indexed.Sum.sum1]), observations and constructors, so we distinguish
+    them below with local abbreviations and notations. *)
 
 From CTree Require Import
-	   CTree Eq Interp.Internalize Interp.FoldCTree.
+     CTree Eq Interp.Internalize Interp.FoldCTree.
 
 Unset Auto Template Polymorphism.
 
 From ITree Require Import
-	   ITree Eq Interp InterpFacts.
+     ITree Eq Interp InterpFacts.
+
+From ExtLib Require Import Structures.Functor Structures.Monad.
 
 From Stdlib Require Import
-	   Morphisms Program.
+     Morphisms Program.
 Open Scope ctree.
 
 Set Implicit Arguments.
 Set Contextual Implicit.
 
+(** [E ⊕ F] is the ITree event sum and [E +' F] the CTree one. Importing ITree
+    rebinds [+'] to its own sum, so it is set back here. *)
+#[local] Notation "E ⊕ F" := (ITree.Indexed.Sum.sum1 E F)
+  (at level 59, right associativity) : type_scope.
+#[local, warnings="-notation-overridden"]
+Notation "E +' F" := (CTree.Event.Sum.sum1 E F)
+  (at level 59, right associativity) : type_scope.
+
+#[local] Abbreviation iobserve  := ITreeDefinition.observe.
+#[local] Abbreviation iinterp   := ITree.Interp.Interp.interp.
+#[local] Abbreviation iRet x    := (ITreeDefinition.Ret x).
+#[local] Abbreviation iVis e k  := (ITreeDefinition.Vis e k).
+#[local] Abbreviation iTau t    := (ITreeDefinition.Tau t).
+#[local] Abbreviation iRetF x   := (ITreeDefinition.RetF x).
+#[local] Abbreviation iTauF t   := (ITreeDefinition.TauF t).
+#[local] Abbreviation iVisF e k := (ITreeDefinition.VisF e k).
+#[local] Abbreviation iinl1 e   := (ITree.Indexed.Sum.inl1 e).
+#[local] Abbreviation iinr1 e   := (ITree.Indexed.Sum.inr1 e).
+#[local] Abbreviation cobserve  := CTreeDefinitions.observe.
+#[local] Abbreviation _cobserve := CTreeDefinitions._observe.
+#[local] Abbreviation cRet x    := (CTreeDefinitions.Ret x).
+#[local] Abbreviation cGuard t  := (CTreeDefinitions.Guard t).
+#[local] Abbreviation cVis e k  := (CTreeDefinitions.Vis e k).
+#[local] Abbreviation cinl1 e   := (CTree.Event.Sum.inl1 e).
+#[local] Abbreviation cinr1 e   := (CTree.Event.Sum.inr1 e).
+#[local] Abbreviation csubevent := CTree.Event.Subevent.subevent.
+#[local] Abbreviation ctrigger  := CTree.trigger.
+
+(** ITrees' [interp] is parameterized by ExtLib's [Functor] and [Monad], and by
+    ITrees' own loop class. The instances are exported so that importing this
+    module is enough to interpret an ITree into a [ctree]. *)
+#[export] Instance Functor_ctree_itree {E B} : ExtLib.Structures.Functor.Functor (ctree E B) :=
+  {| fmap := @CTree.map E B |}.
+#[export] Instance Monad_ctree_itree {E B} : ExtLib.Structures.Monad.Monad (ctree E B) :=
+  {| ret := fun _ x => cRet x; bind := @CTree.bind E B |}.
+#[export] Instance MonadIter_ctree_itree {E B} : ITree.Basics.Basics.MonadIter (ctree E B) :=
+  fun R I => @CTree.iter E B R I.
+
 Definition h_embed {E C} : E ~> ctree E C :=
-  fun _ e => CTree.trigger e.
-Definition embed' {E} : itree E ~> ctree E (B01) := interp h_embed.
-Definition embed {E C} : itree (C +' E) ~> ctree E (B01 +' C) :=
-  fun _ t => internalize (embed' t).
+  fun _ e => ctrigger e.
+Definition embed' {E} : itree E ~> ctree E B01 := iinterp h_embed.
+
+(** The ITree sum is reflected into the CTree sum before internalization. *)
+Definition h_embed_sum {C E} : C ⊕ E ~> ctree (C +' E) B01 :=
+  fun _ e => match e with
+          | iinl1 c => ctrigger (cinl1 c)
+          | iinr1 e => ctrigger (cinr1 e)
+          end.
+
+Definition embed {E C} : itree (C ⊕ E) ~> ctree E (B01 +' C) :=
+  fun _ t => internalize (iinterp h_embed_sum t).
 
 Notation "t '-' l '→' u" := (trans l t u)
                               (at level 50, left associativity, only printing,
@@ -28,28 +83,17 @@ Notation "t '-' l '→' u" := (transR l t u)
                               (at level 50, left associativity, only printing,
                                 format "t  '-' l '→'  u").
 
-#[local] Abbreviation iobserve  := observe.
-#[local] Abbreviation _iobserve := _observe.
-#[local] Abbreviation cobserve  := CTreeDefinitions.observe.
-#[local] Abbreviation _cobserve := CTreeDefinitions._observe.
-#[local] Abbreviation iRet x    := (Ret x).
-#[local] Abbreviation iVis e k  := (Vis e k).
-#[local] Abbreviation iTau t    := (Tau t).
-#[local] Abbreviation cRet x    := (CTreeDefinitions.Ret x).
-#[local] Abbreviation cGuard t   := (CTreeDefinitions.Guard t).
-#[local] Abbreviation cVis e k  := (CTreeDefinitions.Vis e k).
-
 (** Unfolding of [interp]. *)
 Definition _interp {E F C R} (f : E ~> ctree F C) (ot : itreeF E R _)
   : ctree F C R :=
   match ot with
-  | RetF r => CTreeDefinitions.Ret r
-  | TauF t => cGuard (interp f t)
-  | VisF e k => CTree.bind (f _ e) (fun x => cGuard (interp f (k x)))
+  | iRetF r => cRet r
+  | iTauF t => cGuard (iinterp f t)
+  | iVisF e k => CTree.bind (f _ e) (fun x => cGuard (iinterp f (k x)))
   end.
 
 Lemma unfold_interp_ctree {E F C X} (h: E ~> ctree F C) (t : itree E X):
-  (interp h t ≅ _interp h (iobserve t))%ctree.
+  (iinterp h t ≅ _interp h (iobserve t))%ctree.
 Proof.
   revert t.
   coinduction R CIH.
@@ -70,23 +114,37 @@ Proof.
   now constructor.
 Qed.
 
-#[global] Instance embed_eq {E C X}:
-	Proper (eq_itree eq ==> equ eq) (@embed E C X).
+(** One-step unfolding of [embed']. *)
+Abbreviation embed'_ t :=
+  match iobserve t with
+  | iRetF r => cRet r
+  | iTauF t => cGuard (embed' t)
+  | iVisF e k => cVis e (fun x => cGuard (embed' (k x)))
+  end.
+
+Lemma unfold_embed' {E X} (t : itree E X) : (embed' t ≅ embed'_ t)%ctree.
 Proof.
-	unfold Proper, respectful.
-	coinduction r CIH.
-	intros t u bisim. unfold embed, embed', internalize.
-  rewrite 2 unfold_interp_ctree.
-  rewrite 2 FoldCTree.unfold_interp.
-	step in bisim.
-	inv bisim; try easy.
-	- cbn.
+  unfold embed' at 1.
+  rewrite unfold_interp_ctree.
+  destruct (iobserve t); cbn; try reflexivity.
+  unfold h_embed.
+  apply (Equ.bind_trigger e).
+Qed.
+
+#[global] Instance embed'_eq {E X}:
+  Proper (eq_itree eq ==> equ eq) (@embed' E X).
+Proof.
+  unfold Proper, respectful.
+  coinduction r CIH.
+  intros t u bisim.
+  rewrite (unfold_embed' t), (unfold_embed' u).
+  step in bisim.
+  inv bisim; try easy.
+  - cbn.
     constructor.
     now apply CIH.
   - cbn.
-    apply fequ_bind_chain_eq; intros.
-    rewrite 2 FoldCTree.unfold_interp.
-    cbn; constructor.
+    constructor; intros.
     step; cbn; constructor.
     apply CIH, REL.
 Qed.
@@ -113,18 +171,18 @@ From Stdlib Require Import Datatypes.
 
 Abbreviation embed_ t :=
   match iobserve t with
-  | RetF r => CTreeDefinitions.Ret r
-  | TauF t => cGuard (embed t)
-  | VisF (inl1 e) k =>
+  | iRetF r => cRet r
+  | iTauF t => cGuard (embed t)
+  | iVisF (iinl1 e) k =>
       match e,k with
       | c, k => brS c (fun x => cGuard (cGuard (embed (k x))))
       end
-  | VisF (inr1 e) k => CTreeDefinitions.vis e (fun x => cGuard (cGuard (embed (k x))))
+  | iVisF (iinr1 e) k => cVis (csubevent _ e) (fun x => cGuard (cGuard (embed (k x))))
   end.
 
-Lemma unfold_embed {E C X} (t : itree (C +' E) X) : (embed t ≅ embed_ t)%ctree.
+Lemma unfold_embed {E C X} (t : itree (C ⊕ E) X) : (embed t ≅ embed_ t)%ctree.
 Proof.
-  unfold embed, embed', internalize at 1.
+  unfold embed, internalize at 1.
   rewrite unfold_interp_ctree, FoldCTree.unfold_interp.
   cbn.
   destruct (iobserve t) eqn:EQ; cbn; auto.
@@ -150,11 +208,83 @@ Proof.
       reflexivity.
 Qed.
 
+#[global] Instance embed_eq {E C X}:
+  Proper (eq_itree eq ==> equ eq) (@embed E C X).
+Proof.
+  unfold Proper, respectful.
+  coinduction r CIH.
+  intros t u bisim.
+  rewrite (unfold_embed t), (unfold_embed u).
+  step in bisim.
+  inv bisim; try easy.
+  - cbn.
+    constructor.
+    now apply CIH.
+  - destruct e; cbn.
+    + constructor; intros.
+      step; cbn; constructor.
+      step; cbn; constructor.
+      step; cbn; constructor.
+      apply CIH, REL.
+    + constructor; intros.
+      step; cbn; constructor.
+      step; cbn; constructor.
+      apply CIH, REL.
+Qed.
+
+(** [embed'] reflects structural equality: it is injective up to [eq_itree]. *)
+Lemma embed'_injective {E X} (t u : itree E X) :
+  equ eq (embed' t) (embed' u) -> eq_itree eq t u.
+Proof.
+  revert t u.
+  icoinduction R CIH.
+  intros t u EQ.
+  rewrite (unfold_embed' t), (unfold_embed' u) in EQ.
+  destruct (iobserve t) as [r1 | t1 | Y1 e1 k1], (iobserve u) as [r2 | t2 | Y2 e2 k2];
+    cbn in EQ; try (exfalso; now inv_equ).
+  - apply equ_ret_inv in EQ; subst.
+    now constructor.
+  - apply equ_guard_inv in EQ.
+    constructor.
+    now apply CIH.
+  - pose proof (equ_vis_invT _ _ _ _ EQ); subst.
+    apply equ_vis_invE in EQ as [<- HK].
+    constructor; intros v.
+    apply CIH, equ_guard_inv, HK.
+Qed.
+
+(** [embed] reflects structural equality: it is injective up to [eq_itree]. *)
+Lemma embed_injective {C E X} (t u : itree (C ⊕ E) X) :
+  equ eq (embed t) (embed u) -> eq_itree eq t u.
+Proof.
+  revert t u.
+  icoinduction R CIH.
+  intros t u EQ.
+  rewrite (unfold_embed t), (unfold_embed u) in EQ.
+  destruct (iobserve t) as [r1 | t1 | Y1 [c1 | e1] k1], (iobserve u) as [r2 | t2 | Y2 [c2 | e2] k2];
+    cbn in EQ; try (exfalso; now inv_equ).
+  - apply equ_ret_inv in EQ; subst.
+    now constructor.
+  - apply equ_guard_inv in EQ.
+    constructor.
+    now apply CIH.
+  - pose proof (equ_br_invT _ _ _ _ EQ); subst.
+    apply equ_br_invE in EQ as [EQC HK].
+    cbv [csubevent Subevent_inr Subevent_id] in EQC; injection EQC as EQC; subst c2.
+    constructor; intros v.
+    apply CIH, equ_guard_inv, equ_guard_inv, equ_step_inv, HK.
+  - pose proof (equ_vis_invT _ _ _ _ EQ); subst.
+    apply equ_vis_invE in EQ as [EQE HK].
+    cbv [csubevent Subevent_id] in EQE; subst e2.
+    constructor; intros v.
+    apply CIH, equ_guard_inv, equ_guard_inv, HK.
+Qed.
+
 (* TODO THIS IS REDUNDANT WITH THE DEF IN FOLDCTREE! *)
 Inductive productive {E X} : itree E X -> Prop :=
-| prod_ret {r t} (EQ: eq_itree eq t (Ret r)) : productive t
-| prod_vis {Y} {e : E Y} {k t} (EQ: eq_itree eq t (Vis e k)) : productive t
-| prod_tau {u t} (EQ: eq_itree eq t (Tau u)) (PROD : productive u) : productive t.
+| prod_ret {r t} (EQ: eq_itree eq t (iRet r)) : productive t
+| prod_vis {Y} {e : E Y} {k t} (EQ: eq_itree eq t (iVis e k)) : productive t
+| prod_tau {u t} (EQ: eq_itree eq t (iTau u)) (PROD : productive u) : productive t.
 
 #[global] Instance eq_itree_productive {E X} : Proper (eq_itree eq ==> flip impl) (@productive E X).
 Proof.
@@ -206,7 +336,7 @@ Proof.
 Qed.
 
 
-Lemma embed_trans_productive E C X : forall l (t : itree (C +' E) X) u,
+Lemma embed_trans_productive E C X : forall l (t : itree (C ⊕ E) X) u,
     trans l (embed t) u ->
     productive t.
 Proof.
@@ -231,7 +361,7 @@ Proof.
       rewrite EQ in EUTT, TR.
       rewrite unfold_embed in TR; cbn in TR.
       apply trans_ret_inv' in TR as (EQ' & ->).
-      exists (val r0), (Main.Trans.Active Stuck).
+      exists (val r0), (Active Stuck).
       split3; [| rewrite EQ'; reflexivity | constructor; reflexivity].
       step in EUTT.
       remember (iobserve (iRet r0)) as ot; remember (iobserve u) as ou.
@@ -250,11 +380,11 @@ Proof.
       destruct e as [c | e].
       * apply trans_brS_inv' in TR as (x & EQ' & ->).
         step in EUTT.
-        remember (iobserve (iVis (inl1 c) k)) as ot; remember (iobserve u) as ou.
+        remember (iobserve (iVis (iinl1 c) k)) as ot; remember (iobserve u) as ou.
         revert u Heqou.
         induction EUTT; subst; try now inv Heqot.
         ** intros u0 Hu. dependent induction Heqot.
-           exists τ, (Main.Trans.Active (cGuard (cGuard (embed (k2 x))))). split3.
+           exists τ, (Active (cGuard (cGuard (embed (k2 x))))). split3.
            { rewrite unfold_embed, <- Hu. cbn. etrans. }
            { rewrite EQ'. rewrite !sbisim_guard. apply CIH. apply REL. }
            { constructor. }
@@ -263,23 +393,23 @@ Proof.
            rewrite unfold_embed, <- Hu. cbn. apply trans_guard. exact TR'.
       * apply trans_vis_inv' in TR as (EQ' & ->).
         step in EUTT.
-        remember (iobserve (iVis (inr1 e) k)) as ot; remember (iobserve u) as ou.
+        remember (iobserve (iVis (iinr1 e) k)) as ot; remember (iobserve u) as ou.
         revert u Heqou.
         induction EUTT; subst; try now inv Heqot.
         ** intros u0 Hu. dependent induction Heqot.
-           exists (ask (subevent _ e)),
-             (Main.Trans.Passive (subevent _ e) (fun x => cGuard (cGuard (embed (k2 x))))).
+           exists (ask (csubevent _ e)),
+             (Passive (csubevent _ e) (fun x => cGuard (cGuard (embed (k2 x))))).
            split3.
            { rewrite unfold_embed, <- Hu. cbn. etrans. }
            2: { constructor. constructor. }
            rewrite EQ'. apply (b_chain r). split.
            { intros l' st' TR'. apply trans_passive_inv' in TR' as (x & SEQ & ->).
-             exists (rcv (subevent _ e) x), (Main.Trans.Active (cGuard (cGuard (embed (k2 x))))). split3.
+             exists (rcv (csubevent _ e) x), (Active (cGuard (cGuard (embed (k2 x))))). split3.
              { econstructor; reflexivity. }
              { rewrite SEQ. rewrite !sbisim_guard. apply CIH. apply REL. }
              { constructor. constructor. } }
            { intros l' st' TR'. apply trans_passive_inv' in TR' as (x & SEQ & ->).
-             exists (rcv (subevent _ e) x), (Main.Trans.Active (cGuard (cGuard (embed (k x))))). split3.
+             exists (rcv (csubevent _ e) x), (Active (cGuard (cGuard (embed (k x))))). split3.
              { econstructor; reflexivity. }
              { rewrite SEQ. cbn. rewrite !sbisim_guard. apply CIH. apply REL. }
              { apply flipL_flip. constructor. constructor. } }

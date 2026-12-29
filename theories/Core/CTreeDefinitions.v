@@ -23,15 +23,14 @@ br.
 .. coq:: none
 |*)
 
-From ITree Require Import Basics.Basics Core.Subevent Indexed.Sum.
+From CTree.Event Require Import Sum Function Subevent.
+From CTree.Utils Require Import Iteration.
 
 From CTree Require Export
 	   Utils.Utils.
 From CTree Require Import Core.Index.
 
-From ExtLib Require Import
-	   Structures.Functor
-	   Structures.Monads.
+From CTree.Utils Require Import Classes.
 
 Set Implicit Arguments.
 Set Contextual Implicit.
@@ -353,11 +352,6 @@ Infinite taus.
   Ltac fold_subst :=
     repeat (change (CTree.subst ?k ?t) with (CTree.bind t k)).
 
-  Ltac fold_monad :=
-    repeat (change (@CTree.bind ?E) with (@Monad.bind (ctree E) _));
-    repeat (change (go (@RetF ?E _ _ _ ?r)) with (@Monad.ret (ctree E) _ _ r));
-    repeat (change (@CTree.map ?E) with (@Functor.fmap (ctree E) _)).
-
 End CTree.
 
 Abbreviation trigger e := (CTree.trigger (subevent _ e)).
@@ -371,8 +365,6 @@ Notations
 
 Sometimes it's more convenient to work without the type classes [Monad], etc. When functions using type classes are specialized,
 they simplify easily, so lemmas without classes are easier to apply than lemmas with.
-
-We can also make ExtLib's [bind] opaque, in which case it still doesn't hurt to have these notations around.
 |*)
 
 Module CTreeNotations.

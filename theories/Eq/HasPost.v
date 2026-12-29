@@ -13,9 +13,6 @@ From CTree Require Import
   Eq.Main.SBisim
   Eq.IterFacts.
 
-From ITree Require Import
-  Basics.HeterogeneousRelations.
-
 From CTree Require Import
   Eq.IterSFacts.
 

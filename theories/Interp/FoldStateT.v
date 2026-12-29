@@ -1,14 +1,7 @@
 
 From Stdlib Require Import Classes.RelationPairs.
 
-From ExtLib Require Import
-     Structures.Functor
-     Structures.Monad.
-
-From ITree Require Import
-     Events.State
-     CategoryOps.
-Import Basics.Monads.
+From CTree.Utils Require Import Classes.
 
 From CTree Require Import
      CTree
@@ -22,10 +15,11 @@ From CTree Require Import
      Eq.MainAltEquiv.TransEquiv
      Eq.MainAltEquiv.SSimEquiv
      Eq.MainAltEquiv.SBisimEquiv.
+Import CTree.Utils.Iteration.Monads.
 
 Import SBisimNotations.
-Import MonadNotation.
-Open Scope monad_scope.
+Import CTreeNotations.
+Open Scope ctree_scope.
 
 Set Implicit Arguments.
 
@@ -34,17 +28,17 @@ Arguments fequ : simpl never.
 
 #[global] Instance MonadBr_stateT {S M C} {MM : Monad M} {AM : MonadBr C M}:
   MonadBr C (stateT S M) :=
-  fun X c s => f <- mbr c;; ret (s,f).
+  fun X c s => Classes.bind (mbr c) (fun f => ret (s,f)).
 
 #[global] Instance MonadTrigger_stateT {E S M} {MM : Monad M} {MT: MonadTrigger E M} :
   MonadTrigger E (stateT S M) :=
-  fun _ e s => v <- mtrigger e;; ret (s, v).
+  fun _ e s => Classes.bind (mtrigger e) (fun v => ret (s,v)).
 
 #[global] Instance MonadStuck_stateT {S M} {MS: MonadStuck M} : MonadStuck (stateT S M) :=
   fun _ _ => @mstuck M _ _.
 
 #[global] Instance MonadStep_ctree {S M} {MM : Monad M} {MS : MonadStep M} : MonadStep (stateT S M) :=
-  fun s => _ <- mstep;; ret (s,tt).
+  fun s => Classes.bind mstep (fun _ => ret (s,tt)).
 
 Definition fold_state {E C M} S
   {FM : Functor M} {MM : Monad M} {IM : MonadIter M} {MV : MonadStuck M} {MS : MonadStep M}
@@ -88,7 +82,7 @@ Section State.
 
   Definition run_state {E C}
     : ctree (stateE +' E) C ~> stateT S (ctree E C) :=
-    fold_state (case_ h_state pure_state) pure_state_choice.
+    fold_state (case_sum1 h_state pure_state) pure_state_choice.
 
 End State.
 
@@ -115,14 +109,14 @@ Section State.
      | StuckF => Stuck
      | GuardF t => Guard (fold_state h g t s)
      | StepF t => Step (Guard (fold_state h g t s))
-     | VisF e k => bind (h _ e s) (fun xs => Guard (fold_state h g (k (snd xs)) (fst xs)))
-     | BrF c k => bind (g _ c s) (fun xs => Guard (fold_state h g (k (snd xs)) (fst xs)))
-     end)%function.
+     | VisF e k => h _ e s >>= fun xs => Guard (fold_state h g (k (snd xs)) (fst xs))
+     | BrF c k => g _ c s >>= fun xs => Guard (fold_state h g (k (snd xs)) (fst xs))
+     end)%function (h in scope function_scope, g in scope function_scope).
 
   Lemma unfold_fold_state (t : ctree E C R) (s : S) :
     fold_state h g t s ≅ fold_state_ h g t s.
   Proof.
-    unfold fold_state, fold, MonadIter_stateT0, iter, MonadIter_ctree, Basics.iter.
+    unfold fold_state, fold, MonadIter_stateT0, iter, MonadIter_ctree, Iteration.iter.
     rewrite unfold_iter at 1.
     cbn.
     rewrite bind_bind.
@@ -225,14 +219,14 @@ Section State.
      | StuckF => Stuck
      | GuardF t => Guard (interp_state h t s)
      | StepF t => Step (Guard (interp_state h t s))
- 	   | VisF e k => bind (h _ e s) (fun xs => Guard (interp_state h (k (snd xs)) (fst xs)))
-	   | BrF c k => bind (mbr (M := stateT _ _) c s) (fun xs => Guard (interp_state h (k (snd xs)) (fst xs)))
-     end)%function.
+     | VisF e k => h _ e s >>= fun xs => Guard (interp_state h (k (snd xs)) (fst xs))
+     | BrF c k => mbr (M := stateT _ _) c s >>= fun xs => Guard (interp_state h (k (snd xs)) (fst xs))
+     end)%function (h in scope function_scope).
 
   Lemma unfold_interp_state `{C-<D} (t : ctree E C R) (s : S) :
     interp_state h t s ≅ interp_state_ h t s.
   Proof.
-    unfold interp_state, interp, MonadIter_stateT0, fold, MonadIter_ctree, Basics.iter.
+    unfold interp_state, interp, MonadIter_stateT0, fold, MonadIter_ctree, Iteration.iter.
     rewrite unfold_iter at 1.
     cbn.
     rewrite bind_bind.
@@ -348,14 +342,14 @@ Section State.
      | StuckF => Stuck
      | GuardF t => Guard (refine_state g t s)
      | StepF t => Step (Guard (refine_state g t s))
- 	   | VisF e k => bind (mtrigger e) (fun x => Guard (refine_state g (k x) s))
-	   | BrF c k => bind (g _ c s) (fun xs => Guard (refine_state g (k (snd xs)) (fst xs)))
-     end)%function.
+     | VisF e k => mtrigger e >>= fun x => Guard (refine_state g (k x) s)
+     | BrF c k => g _ c s >>= fun xs => Guard (refine_state g (k (snd xs)) (fst xs))
+     end)%function (g in scope function_scope).
 
   Lemma unfold_refine_state `{E-<F} (t : ctree E C R) (s : S) :
     refine_state g t s ≅ refine_state_ g t s.
   Proof.
-    unfold refine_state, refine, MonadIter_stateT0, fold, MonadIter_ctree, Basics.iter.
+    unfold refine_state, refine, MonadIter_stateT0, fold, MonadIter_ctree, Iteration.iter.
     rewrite unfold_iter at 1.
     cbn.
     rewrite !bind_bind.
@@ -571,7 +565,7 @@ Theorem ssim_interp_state_h {E F1 F2 C D1 D2 X St St'}
   interp_state h t st0 (≲L) interp_state h' t st'0.
 Proof.
   intros * HL Hh * ST.
-  unfold interp_state, interp, fold, Basics.iter, MonadIter_stateT0, Basics.iter, MonadIter_ctree.
+  unfold interp_state, interp, fold, Iteration.iter, MonadIter_stateT0, Iteration.iter, MonadIter_ctree.
   eapply ssim_iter with
     (Ra := fun '(st, t) '(st', t') => Rs st st' /\ t ≅ t')
     (Rb := fun b b' => L (val b) (val b')).
@@ -948,12 +942,12 @@ Section FoldFusion.
       apply step_sb'_guard_l'. intros side'.
       apply (b_chain RR). apply step_sb'_guard. apply CH.
     - rewrite fold_ctree_guard. apply step_sb'_guard. apply CH.
-    - unfold Monad.bind, Monad_ctree. rewrite fold_ctree_bind.
+    - rewrite fold_ctree_bind.
       refine (Alt.SBisim.bind_chain_gen _ (R := chain_b RR) _ _ _ _ eq side _ _).
       + reflexivity.
       + intros side' [s' x] ? <-. rewrite fold_ctree_guard.
         apply step_sb'_guard. apply CH.
-    - unfold Monad.bind, Monad_ctree. rewrite fold_ctree_bind.
+    - rewrite fold_ctree_bind.
       refine (Alt.SBisim.bind_chain_gen _ (R := chain_b RR) _ _ _ _ eq side _ _).
       + reflexivity.
       + intros side' [s' x] ? <-. rewrite fold_ctree_guard.

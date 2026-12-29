@@ -18,15 +18,6 @@ From Stdlib Require Import Program.Equality.
 
 From Coinduction Require Import all.
 
-From ExtLib Require Import
-     Structures.Monad.
-
-From ITree Require Import
-     Core.Subevent
-     Events.State
-     CategoryOps.
-Import Basics.Monads.
-
 From CTree Require Import
      CTree
      Fold
@@ -36,6 +27,7 @@ From CTree Require Import
      Eq.Main.Epsilon
      Eq.WBisim
      Eq.WSim.
+Import CTree.Utils.Iteration.Monads.
 
 Import CoindNotations.
 Import CTree.

@@ -40,21 +40,6 @@ pending return.  [gframes] is the relation between them.
 |*)
 From Stdlib Require Import Program.Equality.
 
-From ExtLib Require Import
-     Structures.Functor
-     Structures.Monad.
-
-(* ITree must be imported before CTree: [ITree.Basics.Utils] defines its own
-   [step in] tactic notation, which would otherwise shadow CTree's. *)
-From ITree Require Import
-     Basics.Utils
-     Basics.Category
-     Basics.Basics
-     Basics.Function
-     Indexed.Sum
-     Indexed.Function
-     Indexed.Relation.
-
 From CTree Require Import
   CTreeDefinitions
   Eq
@@ -71,7 +56,7 @@ From CTree Require Import
   Interp.WSimRec.
 
 Import CTreeNotations.
-Import Basics.Monads.
+Import CTree.Utils.Iteration.Monads.
 Open Scope ctree_scope.
 
 (*|
@@ -382,7 +367,7 @@ Section Commute.
           apply CIH. apply G.
     - (* a choice *)
       rewrite EQ, EQ', interp_mrecS_br, !interp_state_br.
-      unfold Monad.bind, Monad_ctree. rewrite interp_mrecS_bind.
+      rewrite interp_mrecS_bind.
       apply (sb'_clo_bind_lift_eq (R := R)).
       * symmetry. apply interp_mrecS_branch.
       * intros side' x.
@@ -513,7 +498,7 @@ Section Stateless.
           apply CIH. apply G.
     - (* a choice *)
       rewrite EQ, EQ', interp_mrecS_br, !interp_br.
-      unfold Monad.bind, Monad_ctree. rewrite interp_mrecS_bind.
+      rewrite interp_mrecS_bind.
       apply (sb'_clo_bind_lift_eq (R := R)).
       * symmetry. apply interp_mrecS_branch'.
       * intros side' x.

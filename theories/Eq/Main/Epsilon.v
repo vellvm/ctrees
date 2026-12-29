@@ -1,9 +1,5 @@
 (* begin hide *)
 
-From ITree Require Import
-  Basics.Basics
-  Core.Subevent.
-
 From Stdlib Require Import Basics.
 
 From RelationAlgebra Require Import

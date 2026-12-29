@@ -1,13 +1,3 @@
-From ExtLib Require Import
-     Structures.Functor
-     Structures.Monad.
-
-From ITree Require Import
-     Basics.Basics
-     Indexed.Sum.
-
-Import ITree.Basics.Basics.Monads.
-
 From CTree Require Import
   CTree
   Eq
