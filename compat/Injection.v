@@ -52,12 +52,13 @@ Notation "E +' F" := (CTree.Event.Sum.sum1 E F)
 #[local] Abbreviation ctrigger  := CTree.trigger.
 
 (** ITrees' [interp] is parameterized by ExtLib's [Functor] and [Monad], and by
-    ITrees' own loop class. *)
-#[local] Instance Functor_ctree_itree {E B} : ExtLib.Structures.Functor.Functor (ctree E B) :=
+    ITrees' own loop class. The instances are exported so that importing this
+    module is enough to interpret an ITree into a [ctree]. *)
+#[export] Instance Functor_ctree_itree {E B} : ExtLib.Structures.Functor.Functor (ctree E B) :=
   {| fmap := @CTree.map E B |}.
-#[local] Instance Monad_ctree_itree {E B} : ExtLib.Structures.Monad.Monad (ctree E B) :=
+#[export] Instance Monad_ctree_itree {E B} : ExtLib.Structures.Monad.Monad (ctree E B) :=
   {| ret := fun _ x => cRet x; bind := @CTree.bind E B |}.
-#[local] Instance MonadIter_ctree_itree {E B} : ITree.Basics.Basics.MonadIter (ctree E B) :=
+#[export] Instance MonadIter_ctree_itree {E B} : ITree.Basics.Basics.MonadIter (ctree E B) :=
   fun R I => @CTree.iter E B R I.
 
 Definition h_embed {E C} : E ~> ctree E C :=
@@ -269,12 +270,12 @@ Proof.
     now apply CIH.
   - pose proof (equ_br_invT _ _ _ _ EQ); subst.
     apply equ_br_invE in EQ as [EQC HK].
-    cbv [csubevent CTree.Event.Subevent.Subevent_inr CTree.Event.Subevent.Subevent_id] in EQC; injection EQC as EQC; subst c2.
+    cbv [csubevent Subevent_inr Subevent_id] in EQC; injection EQC as EQC; subst c2.
     constructor; intros v.
     apply CIH, equ_guard_inv, equ_guard_inv, equ_step_inv, HK.
   - pose proof (equ_vis_invT _ _ _ _ EQ); subst.
     apply equ_vis_invE in EQ as [EQE HK].
-    cbv [csubevent CTree.Event.Subevent.Subevent_id] in EQE; subst e2.
+    cbv [csubevent Subevent_id] in EQE; subst e2.
     constructor; intros v.
     apply CIH, equ_guard_inv, equ_guard_inv, HK.
 Qed.
@@ -360,7 +361,7 @@ Proof.
       rewrite EQ in EUTT, TR.
       rewrite unfold_embed in TR; cbn in TR.
       apply trans_ret_inv' in TR as (EQ' & ->).
-      exists (val r0), (Main.Trans.Active Stuck).
+      exists (val r0), (Active Stuck).
       split3; [| rewrite EQ'; reflexivity | constructor; reflexivity].
       step in EUTT.
       remember (iobserve (iRet r0)) as ot; remember (iobserve u) as ou.
@@ -383,7 +384,7 @@ Proof.
         revert u Heqou.
         induction EUTT; subst; try now inv Heqot.
         ** intros u0 Hu. dependent induction Heqot.
-           exists τ, (Main.Trans.Active (cGuard (cGuard (embed (k2 x))))). split3.
+           exists τ, (Active (cGuard (cGuard (embed (k2 x))))). split3.
            { rewrite unfold_embed, <- Hu. cbn. etrans. }
            { rewrite EQ'. rewrite !sbisim_guard. apply CIH. apply REL. }
            { constructor. }
@@ -397,18 +398,18 @@ Proof.
         induction EUTT; subst; try now inv Heqot.
         ** intros u0 Hu. dependent induction Heqot.
            exists (ask (csubevent _ e)),
-             (Main.Trans.Passive (csubevent _ e) (fun x => cGuard (cGuard (embed (k2 x))))).
+             (Passive (csubevent _ e) (fun x => cGuard (cGuard (embed (k2 x))))).
            split3.
            { rewrite unfold_embed, <- Hu. cbn. etrans. }
            2: { constructor. constructor. }
            rewrite EQ'. apply (b_chain r). split.
            { intros l' st' TR'. apply trans_passive_inv' in TR' as (x & SEQ & ->).
-             exists (rcv (csubevent _ e) x), (Main.Trans.Active (cGuard (cGuard (embed (k2 x))))). split3.
+             exists (rcv (csubevent _ e) x), (Active (cGuard (cGuard (embed (k2 x))))). split3.
              { econstructor; reflexivity. }
              { rewrite SEQ. rewrite !sbisim_guard. apply CIH. apply REL. }
              { constructor. constructor. } }
            { intros l' st' TR'. apply trans_passive_inv' in TR' as (x & SEQ & ->).
-             exists (rcv (csubevent _ e) x), (Main.Trans.Active (cGuard (cGuard (embed (k x))))). split3.
+             exists (rcv (csubevent _ e) x), (Active (cGuard (cGuard (embed (k x))))). split3.
              { econstructor; reflexivity. }
              { rewrite SEQ. cbn. rewrite !sbisim_guard. apply CIH. apply REL. }
              { apply flipL_flip. constructor. constructor. } }
