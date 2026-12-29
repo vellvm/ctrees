@@ -23,6 +23,14 @@ Open Scope ctree.
 Set Implicit Arguments.
 Set Contextual Implicit.
 
+(** [E ⊕ F] is the ITree event sum and [E +' F] the CTree one. Importing ITree
+    rebinds [+'] to its own sum, so it is set back here. *)
+#[local] Notation "E ⊕ F" := (ITree.Indexed.Sum.sum1 E F)
+  (at level 59, right associativity) : type_scope.
+#[local, warnings="-notation-overridden"]
+Notation "E +' F" := (CTree.Event.Sum.sum1 E F)
+  (at level 59, right associativity) : type_scope.
+
 (** ITrees' [interp] is parameterized by ExtLib's [Functor] and [Monad], and by
     ITrees' own loop class. *)
 #[local] Instance Functor_ctree_itree {E B} : ExtLib.Structures.Functor.Functor (ctree E B) :=
@@ -37,13 +45,13 @@ Definition h_embed {E C} : E ~> ctree E C :=
 Definition embed' {E} : itree E ~> ctree E B01 := ITree.Interp.Interp.interp h_embed.
 
 (** The ITree sum is reflected into the CTree sum before internalization. *)
-Definition h_embed_sum {C E} : ITree.Indexed.Sum.sum1 C E ~> ctree (CTree.Event.Sum.sum1 C E) B01 :=
+Definition h_embed_sum {C E} : C ⊕ E ~> ctree (C +' E) B01 :=
   fun _ e => match e with
           | ITree.Indexed.Sum.inl1 c => CTree.trigger (CTree.Event.Sum.inl1 c)
           | ITree.Indexed.Sum.inr1 e => CTree.trigger (CTree.Event.Sum.inr1 e)
           end.
 
-Definition embed {E C} : itree (ITree.Indexed.Sum.sum1 C E) ~> ctree E (CTree.Event.Sum.sum1 B01 C) :=
+Definition embed {E C} : itree (C ⊕ E) ~> ctree E (B01 +' C) :=
   fun _ t => internalize (ITree.Interp.Interp.interp h_embed_sum t).
 
 Notation "t '-' l '→' u" := (trans l t u)
@@ -165,7 +173,7 @@ Abbreviation embed_ t :=
   | ITreeDefinition.VisF (iinr1 e) k => CTreeDefinitions.vis e (fun x => cGuard (cGuard (embed (k x))))
   end.
 
-Lemma unfold_embed {E C X} (t : itree (ITree.Indexed.Sum.sum1 C E) X) : (embed t ≅ embed_ t)%ctree.
+Lemma unfold_embed {E C X} (t : itree (C ⊕ E) X) : (embed t ≅ embed_ t)%ctree.
 Proof.
   unfold embed, internalize at 1.
   rewrite unfold_interp_ctree, FoldCTree.unfold_interp.
@@ -239,7 +247,7 @@ Proof.
 Qed.
 
 (** [embed] reflects structural equality: it is injective up to [eq_itree]. *)
-Lemma embed_injective {C E X} (t u : itree (ITree.Indexed.Sum.sum1 C E) X) :
+Lemma embed_injective {C E X} (t u : itree (C ⊕ E) X) :
   equ eq (embed t) (embed u) -> eq_itree eq t u.
 Proof.
   revert t u.
@@ -286,7 +294,7 @@ Proof.
     reflexivity.
 Qed.
 
-Lemma embed_trans_productive_aux E C X : forall l t (T : ctree E (CTree.Event.Sum.sum1 B01 C) X) u,
+Lemma embed_trans_productive_aux E C X : forall l t (T : ctree E (B01 +' C) X) u,
     trans l T u ->
     (equ eq T (embed t) \/ equ eq T (cGuard (embed t))) ->
     productive t.
@@ -321,7 +329,7 @@ Proof.
 Qed.
 
 
-Lemma embed_trans_productive E C X : forall l (t : itree (ITree.Indexed.Sum.sum1 C E) X) u,
+Lemma embed_trans_productive E C X : forall l (t : itree (C ⊕ E) X) u,
     trans l (embed t) u ->
     productive t.
 Proof.
