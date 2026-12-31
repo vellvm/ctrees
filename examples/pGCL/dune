@@ -1,0 +1,4 @@
+(rocq.theory
+ (name CTreePGCL)
+ (theories CTree Stdlib Coinduction RelationAlgebra)
+)
