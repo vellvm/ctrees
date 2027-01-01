@@ -1,7 +1,7 @@
 (*|
-=======================================================
-Probabilistic transition relation over concurrent trees
-=======================================================
+=============================================
+Probabilistic transitions of concurrent trees
+=============================================
 
 [Eq.Main.Trans] reads [Br c k] as a nondeterministic choice: a tree steps by
 picking one branch. Here branches are random draws, whose meaning in a carrier
@@ -42,29 +42,13 @@ Section PTrans.
   Abbreviation move := (label E X * S E B X)%type.
 
 (*|
-Derivations
------------
-A derivation crosses finitely many layers of [Guard] and [Br], and may cut off
-any branch with weight zero. Cutting is needed: a tree such as a loop that
-retries until a draw succeeds has an infinite silent path, so no derivation
-finishes all of its branches. Nothing is lost, since the transition of a tree is
-the supremum of its derivations.
-|*)
-  Inductive ptransR : ctree' E B X -> M move -> Prop :=
-  | PTranscut ot : ptransR ot pzero
-  | PTransval r : ptransR (RetF r) (ret (val r, Active Stuck))
-  | PTransstep t : ptransR (StepF t) (ret (τ, Active t))
-  | PTransask {Y} (e : E Y) k : ptransR (VisF e k) (ret (ask e, Passive e k))
-  | PTransguard t μ : ptransR (observe t) μ -> ptransR (GuardF t) μ
-  | PTransbr {Y} (c : B Y) k ν :
-      (forall y, ptransR (observe (k y)) (ν y)) ->
-      ptransR (BrF c k) (mbr c >>=p ν).
-
-(*|
-The transition as a function
-----------------------------
-[pnext_n n t] crosses at most [n] layers and cuts off what lies below, and
-[pnext t] is the limit.
+The transition of a tree
+------------------------
+[trans] follows one path, so a loop has one transition for each way out, and a
+path that never ends has none. Here one transition carries every way out at
+once, and a loop that retries until a draw succeeds has infinitely many. So
+[pnext_n n t] adds up those that cross at most [n] layers of [Guard] and [Br],
+and [pnext t] is the limit. A path that never ends still adds nothing.
 |*)
   Definition pnextF (f : ctree E B X -> M move) (ot : ctree' E B X) : M move :=
     match ot with
@@ -103,18 +87,16 @@ The transition as a function
   Proof. apply plub_least. Qed.
 
 (*|
-The transition relation
------------------------
-A tree has one transition, the supremum of its derivations. A state that waits
-for an answer has one per answer.
+The moves of a state
+--------------------
+A tree draws its next move. A state that waits for an answer draws nothing: the
+environment picks the answer, and any answer may come.
 |*)
-  Definition ptrans (s : S E B X) (μ : M move) : Prop :=
-    match s with
-    | Active t =>
-        (forall ν, ptransR (observe t) ν -> ν <=p μ) /\
-        (forall ξ, (forall ν, ptransR (observe t) ν -> ν <=p ξ) -> μ <=p ξ)
-    | Passive e k => exists y, μ ==p ret (rcv e y, Active (k y))
-    end.
+  Definition ptrans (s : S E B X) : M move :=
+    match s with Active t => pnext t | Passive _ _ => pzero end.
+
+  Definition answers (s : S E B X) : pset move := fun m =>
+    match s with Active _ => False | Passive e k => exists y, m = (rcv e y, Active (k y)) end.
 
   Theorem pnext_unfold t : pnext t ==p pnextF pnext (observe t).
   Proof.
@@ -138,34 +120,6 @@ for an answer has one per answer.
 
   Lemma pnext_br {Y} (c : B Y) k : pnext (Br c k) ==p mbr c >>=p (fun y => pnext (k y)).
   Proof. exact (pnext_unfold (Br c k)). Qed.
-
-  Lemma ptransR_pnext_n n t : ptransR (observe t) (pnext_n n t).
-  Proof.
-    revert t; induction n as [|n IH]; intro t; [constructor|].
-    cbn. destruct (observe t); cbn; constructor; intros; apply IH.
-  Qed.
-
-  Lemma ptransR_pnext ot μ : ptransR ot μ -> μ <=p pnextF pnext ot.
-  Proof.
-    induction 1 as [ot | | | | t μ _ IH | Y c k ν _ IH]; cbn; try reflexivity.
-    - apply pzero_le.
-    - now rewrite pnext_unfold.
-    - apply pbind_mono; [reflexivity | intro y]. now rewrite pnext_unfold.
-  Qed.
-
-(*|
-Hence a tree has exactly one transition, up to [==p].
-|*)
-  Theorem ptrans_active t μ : ptrans (Active t) μ <-> μ ==p pnext t.
-  Proof.
-    assert (UB : forall ν, ptransR (observe t) ν -> ν <=p pnext t)
-      by (intros ν H; rewrite pnext_unfold; now apply ptransR_pnext).
-    assert (LUB : forall ξ, (forall ν, ptransR (observe t) ν -> ν <=p ξ) -> pnext t <=p ξ)
-      by (intros ξ H; apply pnext_least; intro n; apply H, ptransR_pnext_n).
-    split.
-    - intros [Hu Hl]. split; auto.
-    - intro H. split; intros; rewrite H; auto.
-  Qed.
 End PTrans.
 
 (*|
@@ -242,23 +196,8 @@ The continuation gets at most the fuel of the whole.
       + rewrite pbind_assoc. apply pbind_mono; [reflexivity | intro; apply IH].
   Qed.
 
-  Lemma ptrans_bind (s : S E B X) (k : X -> ctree E B Y) μ :
-    ptrans s μ -> ptrans (bindS s k) (μ >>=p bind_move k).
-  Proof.
-    destruct s as [t | A e h].
-    - intros H%ptrans_active. apply ptrans_active. now rewrite H, pnext_bind.
-    - intros [y H]. exists y. now rewrite H, pbind_ret_l.
-  Qed.
-
-  Lemma ptrans_bind_inv (s : S E B X) (k : X -> ctree E B Y) ν :
-    ptrans (bindS s k) ν -> exists μ, ptrans s μ /\ ν ==p μ >>=p bind_move k.
-  Proof.
-    destruct s as [t | A e h].
-    - intros H%ptrans_active. exists (pnext t).
-      split; [now apply ptrans_active | now rewrite H, pnext_bind].
-    - intros [y H]. exists (ret (rcv e y, Active (h y))).
-      split; [exists y; reflexivity | now rewrite H, pbind_ret_l].
-  Qed.
+  Lemma ptrans_bind (s : S E B X) (k : X -> ctree E B Y) : ptrans (bindS s k) ==p ptrans s >>=p bind_move k.
+  Proof. destruct s; [apply pnext_bind | symmetry; split; [apply pbind_zero | apply pzero_le]]. Qed.
 End Bind.
 
 (*|

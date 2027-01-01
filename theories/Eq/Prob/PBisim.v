@@ -3,17 +3,16 @@
 Probabilistic bisimilarity
 ==========================
 
-The analogue of [Eq.Main.SBisim] for the transitions of [Eq.Prob.Trans]. The
-game is the usual one, but a transition leads to a subdistribution over moves
-rather than to one move, so an answer has to be related by the lifting [prel]:
+The analogue of [Eq.Main.SBisim] for the moves of [Eq.Prob.Trans]. A state draws
+its next move or waits for an answer, so the game compares both, each with the
+lifting of its own carrier:
 
-    pb L R s u  ≜  every transition [μ] of [s] is answered by a transition [ν]
-                   of [u] such that [prel (moveR L R) μ ν], and conversely
+    pb L R s u  ≜  prel (moveR L R) (ptrans s) (ptrans u)
+                /\  prel (moveR L R) (answers s) (answers u)
 
 Its greatest fixed point is [pbisim L], and [pbisimT L] is its restriction to
-trees, written [t ≃p u] at the label relation [Leq]. A tree has exactly one
-transition, [pnext t], hence [pbisim_active]: two trees are related when their
-transitions are.
+trees, written [t ≃p u] at the label relation [Leq]. Trees accept no answer, so
+two trees are related when their transitions are: [pbisim_active].
 
 .. coq:: none
 |*)
@@ -52,21 +51,11 @@ Section PBisim.
     fun m n => L (fst m) (fst n) /\ R (snd m) (snd n).
 
   Definition pbF (L : lrel E F X Y) (R : S E C X -> S F D Y -> Prop) (s : S E C X) (u : S F D Y) : Prop :=
-    (forall μ, ptrans s μ -> exists ν, ptrans (M := M) u ν /\ prel (moveR L R) μ ν) /\
-    (forall ν, ptrans u ν -> exists μ, ptrans (M := M) s μ /\ prel (moveR L R) μ ν).
-
-  Lemma prel_moveR_mono (L : hrel (label E X) (label F Y)) (R R' : S E C X -> S F D Y -> Prop)
-      (μ : M _) (ν : M _) :
-    (forall s u, R s u -> R' s u) -> prel (moveR L R) μ ν -> prel (moveR L R') μ ν.
-  Proof. intro H. apply prel_mono. intros m n [? ?]; split; auto. Qed.
+    prel (moveR L R) (ptrans s : M _) (ptrans u) /\ prel (moveR L R) (answers s) (answers u).
 
   Lemma pbF_mono L (R R' : S E C X -> S F D Y -> Prop) :
     (forall s u, R s u -> R' s u) -> forall s u, pbF L R s u -> pbF L R' s u.
-  Proof.
-    intros H s u [Fw Bw]; split.
-    - intros μ (ν & ? & ?)%Fw. exists ν. split; [assumption | eapply prel_moveR_mono; eauto].
-    - intros ν (μ & ? & ?)%Bw. exists μ. split; [assumption | eapply prel_moveR_mono; eauto].
-  Qed.
+  Proof. intros H s u [Hp Ha]; split; (eapply prel_mono; [| eassumption]); intros m n [? ?]; split; auto. Qed.
 
   Definition pb (L : lrel E F X Y) : mon (S E C X -> S F D Y -> Prop) :=
     {| body := pbF L; Hbody := @pbF_mono L |}.
@@ -83,35 +72,12 @@ Section PBisim.
     (forall s u, R s u -> pbF L R s u) -> forall s u, R s u -> pbisim L s u.
   Proof. intro H. exact (leq_gfp (pb L) R H). Qed.
 
-  Lemma pbF_active L R (t : ctree E C X) (u : ctree F D Y) :
-    pbF L R (Active t) (Active u) <-> prel (moveR L R) (pnext t) (pnext u).
-  Proof.
-    split.
-    - intros [Fw _]. destruct (Fw (pnext t)) as (ν & Hν%ptrans_active & H); [now apply ptrans_active|].
-      eapply prel_proper; [reflexivity | exact Hν | exact H].
-    - intro H. split; intros μ Hμ%ptrans_active.
-      + exists (pnext u). split; [now apply ptrans_active|].
-        eapply prel_proper; [symmetry; exact Hμ | reflexivity | exact H].
-      + exists (pnext t). split; [now apply ptrans_active|].
-        eapply prel_proper; [reflexivity | symmetry; exact Hμ | exact H].
-  Qed.
-
-  Lemma pbF_passive (L : lrel E F X Y) (R : S E C X -> S F D Y -> Prop) {A} (e : E A) (f : F A) k h :
-    (forall a, L (rcv e a) (rcv f a) /\ R (Active (k a)) (Active (h a))) ->
-    pbF L R (Passive e k) (Passive f h).
-  Proof.
-    intro H.
-    assert (Ha : forall a, prel (moveR L R)
-      (ret (rcv e a, Active (k a)) : M _) (ret (rcv f a, Active (h a)))) by (intro a; apply prel_ret, H).
-    split; intros μ [a Hμ]; [exists (ret (rcv f a, Active (h a))) | exists (ret (rcv e a, Active (k a)))];
-      (split; [exists a; reflexivity|]).
-    - eapply prel_proper; [symmetry; exact Hμ | reflexivity | apply Ha].
-    - eapply prel_proper; [reflexivity | symmetry; exact Hμ | apply Ha].
-  Qed.
-
   Theorem pbisim_active L (t : ctree E C X) (u : ctree F D Y) :
     pbisimT L t u <-> prel (moveR L (pbisim L)) (pnext t) (pnext u).
-  Proof. unfold pbisimT. now rewrite pbisim_unfold, pbF_active. Qed.
+  Proof.
+    unfold pbisimT. rewrite pbisim_unfold.
+    split; [now intros [H _] | intro H; split; [exact H | split; intros ? []]].
+  Qed.
 End PBisim.
 
 Module PBisimNotations.
@@ -135,32 +101,17 @@ Section Homogeneous.
   Proof.
     split.
     - intro s. apply pbisim_coind with (R := eq); [clear s | reflexivity]. intros s ? <-.
-      assert (H : forall μ : M _, prel (moveR (@Leq E X) (@eq (S E B X))) μ μ).
-      { intro μ. apply prel_mono with (R := eq); [| now apply prel_eq].
-        intros m ? <-. split; [now apply Leq_eq | reflexivity]. }
-      split; intros μ Hμ; exists μ; auto.
+      split; (eapply prel_mono; [| now apply prel_eq]); intros m ? <-; (split; [now apply Leq_eq | reflexivity]).
     - intros s u H. apply pbisim_coind with (R := fun u s => pbisim (M := M) Leq s u); [| exact H].
-      clear s u H. intros u s [Fw Bw]%pbisim_unfold.
-      assert (H : forall μ ν : M _, prel (moveR (@Leq E X) (pbisim (M := M) Leq)) μ ν ->
-        prel (moveR (@Leq E X) (fun u s : S E B X => pbisim (M := M) Leq s u)) ν μ).
-      { intros μ ν H%prel_sym. revert H. apply prel_mono.
-        intros m n [Hl Hs]. split; [now apply Leq_eq; symmetry; apply Leq_eq | exact Hs]. }
-      split.
-      + intros μ (ν & ? & ?)%Bw. exists ν; auto.
-      + intros μ (ν & ? & ?)%Fw. exists ν; auto.
+      clear s u H. intros u s [Hp Ha]%pbisim_unfold.
+      split; (eapply prel_mono; [| apply prel_sym; eassumption]);
+        intros m n [Hl Hs]; (split; [now apply Leq_eq; symmetry; apply Leq_eq | exact Hs]).
     - intros s u v H1 H2.
       apply pbisim_coind with (R := fun s v => exists u, pbisim (M := M) Leq s u /\ pbisim (M := M) Leq u v);
         [| now exists u].
-      clear s u v H1 H2. intros s v (u & [Fw1 Bw1]%pbisim_unfold & [Fw2 Bw2]%pbisim_unfold).
-      assert (H : forall μ ν ξ : M _, prel (moveR (@Leq E X) (pbisim (M := M) Leq)) μ ν ->
-        prel (moveR (@Leq E X) (pbisim (M := M) Leq)) ν ξ ->
-        prel (moveR (@Leq E X)
-          (fun s v : S E B X => exists u, pbisim (M := M) Leq s u /\ pbisim (M := M) Leq u v)) μ ξ).
-      { intros μ ν ξ Hμ Hξ. eapply prel_mono; [| exact (prel_comp _ _ _ _ _ Hμ Hξ)].
-        intros m n (p & [Hl1%Leq_eq ?] & [Hl2%Leq_eq ?]). split; [apply Leq_eq; congruence | eauto]. }
-      split.
-      + intros μ (ν & (ξ & ? & ?)%Fw2 & ?)%Fw1. exists ξ; eauto.
-      + intros ξ (ν & (μ & ? & ?)%Bw1 & ?)%Bw2. exists μ; eauto.
+      clear s u v H1 H2. intros s v (u & [Hp1 Ha1]%pbisim_unfold & [Hp2 Ha2]%pbisim_unfold).
+      split; (eapply prel_mono; [| eapply prel_comp; eassumption]);
+        intros m n (p & [Hl1%Leq_eq ?] & [Hl2%Leq_eq ?]); (split; [apply Leq_eq; congruence | eauto]).
   Qed.
 
   Lemma pnext_pbisim (t u : ctree E B X) : pnext t ==p pnext u -> pbisimT (M := M) Leq t u.
@@ -174,9 +125,8 @@ Section Homogeneous.
 |*)
   Lemma Seq_pbisim (s u : S E B X) : Seq s u -> pbisim (M := M) Leq s u.
   Proof.
-    apply pbisim_coind. clear s u. intros s u [t t' EQ | A e k g EQ].
-    - apply (proj2 (pbF_active _ _ _ _)), prel_lub. intro n.
-      revert t t' EQ; induction n as [|n IH]; intros t t' EQ; [apply prel_zero|].
+    apply pbisim_coind. clear s u. intros s u [t t' EQ | A e k g EQ]; split.
+    - apply prel_lub. intro n. revert t t' EQ; induction n as [|n IH]; intros t t' EQ; [apply prel_zero|].
       apply (gfp_fp (fequ eq)) in EQ. cbn in *.
       destruct EQ as [x ? <- | | | | |]; cbn; try apply prel_zero; try apply prel_ret_eq.
       + reflexivity.
@@ -184,7 +134,9 @@ Section Homogeneous.
       + now constructor.
       + now constructor.
       + eapply prel_bind; [now apply prel_eq|]. intros x ? <-. apply IH, REL.
-    - apply pbF_passive. intro a. split; [now apply Leq_eq | constructor; apply EQ].
+    - split; intros ? [].
+    - apply prel_zero.
+    - split; intros ? [a ->]; eexists; (split; [now exists a | split; [now apply Leq_eq | constructor; apply EQ]]).
   Qed.
 End Homogeneous.
 
@@ -247,8 +199,8 @@ Section Congruence.
     (forall a, pbisimT (M := M) (Lvrel Q) (k a) (h a)) -> pbisimT (M := M) (Lvrel Q) (Vis e k) (Vis e h).
   Proof.
     intro H. apply pbisim_active. eapply prel_proper; [symmetry; apply pnext_unfold .. |].
-    apply prel_ret. split; [constructor; constructor|]. apply pbisim_unfold. cbn [snd].
-    apply pbF_passive. intro a. split; [constructor; constructor | apply H].
+    apply prel_ret. split; [constructor; constructor|]. apply pbisim_unfold. split; [apply prel_zero|].
+    split; intros ? [a ->]; eexists; (split; [now exists a | split; [constructor; constructor | apply H]]).
   Qed.
 
   Lemma pbisim_br L {A A'} (Q : A -> A' -> Prop) (c : C A) (d : D A')
@@ -281,7 +233,7 @@ Sequencing is proved on states, where the candidate is closed under transitions.
       - apply prel_ret. split; [constructor | exact HR].
       - apply prel_ret. split; [now constructor | exact HR].
       - apply prel_ret. split; [now constructor | exact HR].
-      - eapply prel_moveR_mono; [| now apply pbisim_active, Hkh]. now left.
+      - eapply prel_mono; [| now apply pbisim_active, Hkh]. intros m n [? ?]; split; [assumption | now left].
     Qed.
 
     Lemma pbisim_bindS s u : pbisim (M := M) (upd_rel L Q) s u -> pbisim (M := M) L (bindS s k) (bindS u h).
@@ -289,15 +241,17 @@ Sequencing is proved on states, where the candidate is closed under transitions.
       intro H. apply pbisim_coind with (R := R); [| right; eauto]. clear s u H.
       intros s' u' [H | (s & u & H & -> & ->)].
       - eapply pbF_mono; [| now apply pbisim_unfold]. now left.
-      - apply pbisim_unfold in H as [Fw Bw]. split.
-        + intros μ' (μ & (ν & Hν & H)%Fw & Hμ')%ptrans_bind_inv.
-          exists (ν >>=p bind_move h). split; [now apply ptrans_bind|].
-          eapply prel_proper; [symmetry; exact Hμ' | reflexivity |].
-          exact (prel_bind _ _ _ _ _ _ H bind_move_rel).
-        + intros ν' (ν & (μ & Hμ & H)%Bw & Hν')%ptrans_bind_inv.
-          exists (μ >>=p bind_move k). split; [now apply ptrans_bind|].
-          eapply prel_proper; [reflexivity | symmetry; exact Hν' |].
-          exact (prel_bind _ _ _ _ _ _ H bind_move_rel).
+      - apply pbisim_unfold in H as [Hp [Fw Bw]]. split.
+        + eapply prel_proper; [symmetry; apply ptrans_bind .. | exact (prel_bind _ _ _ _ _ _ Hp bind_move_rel)].
+        + split; intros m Hm.
+          * destruct s as [| A e g]; [destruct Hm | destruct Hm as [a ->]].
+            destruct (Fw _ (ex_intro _ a eq_refl)) as (n & Hn & Hl & Hs).
+            destruct u as [| B f g']; [destruct Hn | destruct Hn as [b ->]].
+            eexists; split; [now exists b | split; [apply rel_rcv, (build_rel_rcv Hl) | right; eauto]].
+          * destruct u as [| B f g']; [destruct Hm | destruct Hm as [b ->]].
+            destruct (Bw _ (ex_intro _ b eq_refl)) as (n & Hn & Hl & Hs).
+            destruct s as [| A e g]; [destruct Hn | destruct Hn as [a ->]].
+            eexists; split; [now exists a | split; [apply rel_rcv, (build_rel_rcv Hl) | right; eauto]].
     Qed.
   End Bind.
 
