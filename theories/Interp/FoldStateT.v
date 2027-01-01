@@ -777,6 +777,13 @@ Proof.
   - intros [] ? <-. apply ssim_ret. reflexivity.
 Qed.
 
+#[global] Instance interp_state_ssim_pointwise {E F B C X St} `{HasB: B -< C} :
+  forall (h : E ~> stateT St (ctree F C)),
+  Proper (ssimT Leq ==> pointwise_relation St (ssimT Leq)) (interp (B := B) h (T := X)).
+Proof.
+  intros h t u SIM st. now apply interp_state_ssim_eq.
+Qed.
+
 (* Direct proof that interp_state preserves sbisim. *)
 
 Arguments sb' : simpl never.
@@ -889,6 +896,21 @@ Proof.
   intros; subst; reflexivity.
 Qed.
 
+(** * Interpretation preserves strong bisimilarity
+
+    Theorem 1 of the JFP paper (https://hal.science/hal-05154458), here for
+    every handler:
+    - [interp_sbisim_eq] for handlers into [ctree F C];
+    - [interp_state_sbisim_pointwise] for handlers into [stateT St (ctree F C)].
+
+    The paper requires quasi-pure handlers because its [Vis] nodes ask and
+    answer in one step.  The two trees of its Figure 23 are then bisimilar, but
+    a handler that steps before it asks tells them apart.  With separate [ask]
+    and [rcv] steps they are not bisimilar in the first place: see
+    [P_not_sbisim_Q] in [Eq/ObsvsAskRcv.v].
+
+    [interp_ssim_eq] and [interp_state_ssim_pointwise] are the same for [ssim]. *)
+
 (* The proof that interp preserves sbisim reuses the interp_state proof. *)
 
 #[global] Instance interp_sbisim_eq {E F B C X} `{HasB: B -< C} :
@@ -900,6 +922,16 @@ Proof.
   unfold CTree.map. eapply sbisim_bind_gen with (SS := eq).
   - change (upd_rel Leq eq) with (@Leq F (unit * X)). apply interp_state_sbisim_eq; auto.
   - intros [] ? <-. apply sbisim_ret. reflexivity.
+Qed.
+
+(* [interp_state h] is [interp h] for such an [h].  [rewrite] under an applied
+   [interp_state h t s] uses the [eq ==>] form, [interp_state_sbisim_eq]. *)
+
+#[global] Instance interp_state_sbisim_pointwise {E F B C X St} `{HasB: B -< C} :
+  forall (h : E ~> stateT St (ctree F C)),
+  Proper (sbisimT Leq ==> pointwise_relation St (sbisimT Leq)) (interp (B := B) h (T := X)).
+Proof.
+  intros h t u SIM st. now apply interp_state_sbisim_eq.
 Qed.
 
 (** * Fusion of folds

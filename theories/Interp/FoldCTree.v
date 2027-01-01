@@ -304,6 +304,8 @@ Section FoldCTree.
 End FoldCTree.
 
 (*|
+[interp] preserves sbisim for every handler: see [interp_sbisim_eq] in [FoldStateT.v],
+which reuses the proof for [interp_state].
 However, [refine] does not preserve sbisim in the general case.
 |*)
 
