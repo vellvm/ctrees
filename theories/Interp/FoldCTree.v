@@ -86,22 +86,34 @@ Section FoldCTree.
       fold_ctree (Br c k) ≅ x <- g _ c;; Guard (fold_ctree (k x)).
     Proof. now rewrite unfold_fold_ctree. Qed.
 
-    #[global] Instance fold_ctree_equ :
-      Proper (equ eq ==> equ eq) (fold_ctree (T := X)).
+    #[global] Instance fold_ctree_equ {R} :
+      Proper (equ R ==> equ R) (fold_ctree (T := X)).
     Proof.
       cbn.
       coinduction r CIH.
       intros * EQ; step in EQ.
       rewrite 2 unfold_fold_ctree.
-      inv EQ; auto.
-      - constructor; eauto.
-      - constructor; eauto.
-        step; constructor; eauto.
-      - upto_bind_eq.
-        intros ?; constructor; auto.
-      - upto_bind_eq.
-        intros ?; constructor; auto.
+      inv EQ.
+      - constructor; auto.
+      - constructor; auto.
+      - constructor; auto.
+      - constructor; step; constructor; auto.
+      - upto_bind_eq; intros.
+        constructor; auto.
+      - upto_bind_eq; intros.
+        constructor; auto.
     Qed.
+
+  End With_Params.
+
+  Arguments fold_ctree {E F C D} h g [T].
+
+  (** [interp] and [refine] are folds: their unfolding lemmas and congruences
+      are those of [fold_ctree]. *)
+  Section InterpRefine.
+
+    Context {E F C D: Type -> Type} {X : Type}
+      {h : E ~> ctree F D} {g : C ~> ctree F D}.
 
     (** Unfolding of [interp]. *)
 
@@ -118,19 +130,7 @@ Section FoldCTree.
     (** Unfold lemma. *)
     Lemma unfold_interp `{C -< D} (t: ctree E C X):
       interp h t ≅ interp_ h t.
-    Proof.
-      unfold interp,fold, Iteration.iter, MonadIter_ctree, mbr, MonadBr_ctree, CTree.branch.
-      rewrite unfold_iter.
-      destruct (observe t); cbn.
-      - now rewrite ?bind_ret_l.
-      - now rewrite bind_stuck.
-      - repeat setoid_rewrite bind_step.
-        step; constructor.
-        now rewrite ?bind_ret_l.
-      - now rewrite bind_ret_l.
-      - now rewrite bind_map, ?bind_ret_l.
-      - now rewrite bind_map.
-    Qed.
+    Proof. exact (unfold_fold_ctree (g := fun _ c => mbr c) t). Qed.
 
     Lemma interp_ret `{C -< D} (x: X):
       interp h (Ret x : ctree E C X) ≅ Ret x.
@@ -164,21 +164,7 @@ Section FoldCTree.
 
     #[global] Instance interp_equ `{C -< D} {R} :
       Proper (equ R ==> equ R) (interp (B := C) (M := ctree F D) h (T := X)).
-    Proof.
-      cbn.
-      coinduction r CIH.
-      intros * EQ; step in EQ.
-      rewrite 2 unfold_interp.
-      inv EQ.
-      - constructor; auto.
-      - constructor; auto.
-      - constructor; auto.
-      - constructor; step; constructor; auto.
-      - upto_bind_eq; intros.
-        constructor; eauto.
-      - upto_bind_eq; intros.
-        constructor; eauto.
-    Qed.
+    Proof. exact fold_ctree_equ. Qed.
 
     (** Unfolding of [refine]. *)
     Abbreviation refine_ g t :=
@@ -194,19 +180,7 @@ Section FoldCTree.
     (** Unfold lemma. *)
     Lemma unfold_refine `{E -< F} (t: ctree E C X):
       refine g t ≅ refine_ g t.
-    Proof.
-      unfold refine,fold, Iteration.iter, MonadIter_ctree, mbr, MonadBr_ctree, CTree.branch.
-      rewrite unfold_iter.
-      destruct (observe t); cbn.
-      - now rewrite ?bind_ret_l.
-      - now rewrite bind_stuck.
-      - repeat setoid_rewrite bind_step.
-        step; constructor.
-        now rewrite ?bind_ret_l.
-      - now rewrite bind_ret_l.
-      - now rewrite bind_map, ?bind_ret_l.
-      - now rewrite bind_map.
-    Qed.
+    Proof. exact (unfold_fold_ctree (h := fun _ e => mtrigger e) t). Qed.
 
     Lemma refine_ret `{E -< F} (x: X):
       refine g (Ret x : ctree E C X) ≅ Ret x.
@@ -237,24 +211,11 @@ Section FoldCTree.
       refine g (Br c k) ≅ x <- g _ c;; Guard (refine g (k x)).
     Proof. now rewrite unfold_refine. Qed.
 
-    #[global] Instance refine_equ `{E -< F} :
-      Proper (equ eq ==> equ eq) (refine (E := E) (M := ctree F _) g (T := X)).
-    Proof.
-      cbn.
-      coinduction r CIH.
-      intros * EQ; step in EQ.
-      rewrite 2 unfold_refine.
-      inv EQ; try constructor; auto.
-      - step; constructor; auto.
-      - upto_bind_eq.
-        intros ?; constructor; auto.
-      - upto_bind_eq.
-        intros ?; constructor; auto.
-    Qed.
+    #[global] Instance refine_equ `{E -< F} {R} :
+      Proper (equ R ==> equ R) (refine (E := E) (M := ctree F _) g (T := X)).
+    Proof. exact fold_ctree_equ. Qed.
 
-  End With_Params.
-
-  Arguments fold_ctree {E F C D} h g [T].
+  End InterpRefine.
 
   Section FoldBind.
 
