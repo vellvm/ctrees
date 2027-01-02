@@ -494,7 +494,7 @@ Proof.
 Qed.
 
 Lemma cscal_ext p r u : p == r -> cscal p u <=c cscal r u.
-Proof. intros H q (? & a & ? & Hq). split; [assumption|]. exists a. split; [assumption | now rewrite <- H]. Qed.
+Proof. intro H. apply cscal_le. lra. Qed.
 
 Lemma Qscale_open p q x : 0 <= p -> 0 <= q -> q < p * x -> exists y, 0 <= y /\ y < x /\ q < p * y.
 Proof.
@@ -613,14 +613,16 @@ Proof.
 Qed.
 
 (** Weighing is linear. *)
-Lemma expect_add_scal {A} (m : spmf A) p F G : 0 <= p ->
-  m (fun a => F a +c cscal p (G a)) <=c m F +c cscal p (m G).
+Lemma expect_scal_le {A} (m : spmf A) p F : 0 <= p -> m (fun a => cscal p (F a)) <=c cscal p (m F).
 Proof.
-  intro Hp. apply (expect_jensen m (ν := fun m => m F +c cscal p (m G))). split.
-  - intros H K HK. apply cadd_mono; [|apply cscal_mono]; apply HK.
-  - intros x r H K Hx Hr. eapply cle_trans; [apply cadd_mono; now apply cscal_add|].
-    eapply cle_trans; [apply cadd_medial|]. apply cadd_mono; [apply cle_refl|].
-    eapply cle_trans; [apply cadd_mono; now apply cscal_comm | now apply cadd_scal].
+  intro Hp. apply (expect_jensen m (ν := fun m => cscal p (m F))). split; [intros G H HGH; apply cscal_mono, HGH|].
+  intros x r G H Hx Hr. eapply cle_trans; [apply cadd_mono; now apply cscal_comm | now apply cadd_scal].
+Qed.
+
+Lemma expect_add_le {A} (m : spmf A) F G : m (fun a => F a +c G a) <=c m F +c m G.
+Proof.
+  apply (expect_jensen m (ν := fun m => m F +c m G)). split; [intros H K HK; apply cadd_mono; apply HK|].
+  intros x r H K Hx Hr. eapply cle_trans; [apply cadd_mono; now apply cscal_add | apply cadd_medial].
 Qed.
 
 (** A constant weighs at most itself. *)
@@ -861,10 +863,8 @@ Proof.
     exists e. split; [exact Hfe | unfold N; lra]. }
   apply expect_cont in H.
   - destruct H as (n & _ & H).
-    apply (expect_jensen m (ν := fun G => cscal (N n) (G f))) in H.
-    + destruct H as (_ & a & Ha & _). apply (cut_down _ Ha); [lra | exact (cut_pos _ _ Ha)].
-    + split; [intros F G HFG; apply cscal_mono, HFG|]. intros p r F G Hp Hr.
-      eapply cle_trans; [apply cadd_mono; apply cscal_comm; auto | now apply cadd_scal].
+    apply (expect_scal_le m f (HN n)) in H as (_ & a & Ha & _).
+    apply (cut_down _ Ha); [lra | exact (cut_pos _ _ Ha)].
   - intros n a q (? & x & Hx & ?). split; [assumption|]. exists x. split; [assumption|].
     pose proof (cut_pos _ _ Hx). specialize (HS n).
     apply Qlt_le_trans with (N n * x); [assumption | now apply Qmult_le_compat_r].

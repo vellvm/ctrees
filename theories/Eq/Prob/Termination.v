@@ -89,17 +89,47 @@ The expected value of [F] on what [t] returns in its first transition.
     intros Ht HP Hk. apply lossless_mass.
     eapply cle_trans; [|apply (proj2 (expect_peq _ (pnext_bind t k)))].
     eapply cle_trans; [exact (proj2 Ht (fun _ => cone))|].
-    eapply cle_trans; [|eapply cle_trans; [apply (@expect_add_scal _ (pnext t) 1 (fun m => expect (bind_move k m) (fun _ => cone))
-      (fun m => match fst m with val x => if P x then czero else cone | _ => czero end)); lra|]].
-    - apply (expect_mono (pnext t)). intros [[| | |x] ?]; [apply cadd_l .. |]. cbn [fst]. destruct (P x) eqn:Hx.
-      + eapply cle_trans; [exact (proj2 (Hk x Hx) (fun _ => cone)) | apply cadd_l].
-      + eapply cle_trans; [|apply cadd_r]. intros q [? ?]. apply (@cbelow_scal 1 1); [lra | apply cle_refl | split; lra].
-    - intros q (? & a & b & Ha & Hb & ?).
-      assert (b == 0) by (destruct Hb as [|(_ & ? & Hb & _)]; [assumption | destruct (HP _ Hb)]).
-      destruct Ha as [|Ha]; [exfalso; lra | apply (cut_down _ Ha); [assumption | lra]].
+    (* each [x] either goes on to return, or has weight zero *)
+    eapply cle_trans; [apply (expect_mono (pnext t)) with (G := fun m => expect (bind_move k m) (fun _ => cone)
+      +c match fst m with val x => if P x then czero else cone | _ => czero end)|].
+    - intros [[| | |x] ?]; [apply cadd_l .. |]. cbn [fst]. destruct (P x) eqn:Hx; [|apply cadd_r].
+      eapply cle_trans; [exact (proj2 (Hk x Hx) (fun _ => cone)) | apply cadd_l].
+    - eapply cle_trans; [apply expect_add_le|]. intros q (? & a & b & [Ha|Ha] & [Hb|Hb] & ?); try destruct (HP _ Hb).
+      + exfalso; lra.
+      + apply (cut_down _ Ha); [assumption | lra].
   Qed.
 
   Context {I R : Type} (step : I -> ctree E B (I + R)).
+
+(*|
+What a loop returns weighs at most any [V] that absorbs one more round.
+|*)
+  Lemma expected_iter (V : I -> cut) (F : R -> cut) :
+    (forall j, expected (step j) (fun x => match x with inl j' => V j' | inr r => F r end) <=c V j) ->
+    forall i, expected (CTree.iter step i) F <=c V i.
+  Proof.
+    intros H i. apply cseq_least. intro n. revert i. induction n as [|n IH]; intro i; [intros q []|].
+    eapply cle_trans; [exact (pnext_n_bind (M := spmf) (Datatypes.S n) (step i) (iter_k step) _)|].
+    eapply cle_trans; [|apply H].
+    apply (expect_mono (pnext (step i))). intros [[| | |[j|r]] ?]; try apply cle_refl. apply IH.
+  Qed.
+
+(*|
+If every round keeps [Inv], and returns only values in [P], then so does the loop.
+This is the hypothesis of [lossless_pnext_bind_post].
+|*)
+  Corollary expected_iter_inv (Inv : I -> bool) (P : R -> bool) :
+    (forall j, Inv j = true -> expected (step j) (fun x =>
+      if match x with inl j' => Inv j' | inr r => P r end then czero else cone) <=c czero) ->
+    forall i, Inv i = true -> expected (CTree.iter step i) (fun r => if P r then czero else cone) <=c czero.
+  Proof.
+    intros H i Hi. eapply cle_trans; [apply expected_iter with (V := fun j => if Inv j then czero else cone)|].
+    - intro j. destruct (Inv j) eqn:Hj.
+      + eapply cle_trans; [|exact (H j Hj)]. apply expected_mono. intros []; apply cle_refl.
+      + eapply cle_trans; [|apply (expect_mass (pnext (step j)))]. apply (expect_mono (pnext (step j))).
+        intros [[| | |[k|r]] ?]; cbn [fst]; [easy .. | destruct (Inv k) | destruct (P r)]; easy.
+    - cbn. now rewrite Hi.
+  Qed.
 
 (*|
 [T] bounds the expected number of further rounds: each one costs [1]. It may be
@@ -115,33 +145,29 @@ infinite where nothing is claimed, which takes the place of an invariant.
     assert (HS : forall n, N (Datatypes.S n) == 1 + N n)
       by (intro; unfold N; now rewrite Nat2Z.inj_succ, <- Z.add_1_l, inject_Z_plus).
     (* from [j], all but [T j / n] of the weight returns *)
-    assert (Gap : forall n j, cbelow (N n) <=c
-      T j +c cscal (N n) (expect (pnext (CTree.iter step j)) (fun _ => cone))).
+    assert (Gap : forall n j, cbelow (N n) <=c T j +c expect (pnext (CTree.iter step j)) (fun _ => cbelow (N n))).
     { induction n as [|n IH]; intro j; [intros q [? H]; change (N 0%nat) with 0 in H; exfalso; lra|].
       eapply cle_trans; [exact (proj2 (Hs j) (fun _ => cbelow (N (Datatypes.S n))))|].
-      eapply cle_trans; [|apply cadd_mono; [apply HT | apply cscal_mono, (expect_peq _ (pnext_iter step j))]].
-      eapply cle_trans; [|apply (expect_add_scal (pnext (step j))), HN].
-      apply (expect_mono (pnext (step j))). intros [l s].
-      assert (Done : forall m : spmf (label E R * S E B R), lossless m ->
-        cbelow (N (Datatypes.S n)) <=c czero +c cscal (N (Datatypes.S n)) (expect m (fun _ => cone))).
-      { intros m Hm. eapply cle_trans; [|apply cadd_r]. intros q [? ?].
-        apply (@cbelow_scal _ 1 _ (HN _) (proj2 Hm (fun _ => cone))). split; lra. }
-      destruct l as [| | |[k|x]]; [apply Done, lossless_ret .. | | apply Done, lossless_pnext_ret].
-      eapply cle_trans; [|apply cadd_assoc].
-      eapply cle_trans with (v := cone +c cbelow (N n)).
+      eapply cle_trans; [|apply cadd_mono; [apply HT | apply (expect_peq _ (pnext_iter step j))]].
+      eapply cle_trans; [|apply (expect_add_le (pnext (step j)))].
+      apply (expect_mono (pnext (step j))). intros [[| | |[k|x]] ?]; try apply cadd_r.
+      2: { eapply cle_trans; [|apply cadd_r]. exact (proj2 (lossless_pnext_ret x) (fun _ => cbelow (N (Datatypes.S n)))). }
+      eapply cle_trans; [|apply cadd_assoc]. eapply cle_trans with (v := cone +c cbelow (N n)).
       { intros q [? ?]. rewrite HS in *. apply cbelow_add; [lra | apply HN | now split]. }
-      apply cadd_mono; [apply cle_refl|]. eapply cle_trans; [apply (IH k)|].
-      apply cadd_mono; [apply cle_refl|]. intros q (Hq & a & Ha & ?). split; [assumption|].
-      exists a. split; [exact (proj2 (pnext_guard _) _ _ Ha)|]. pose proof (cut_pos _ _ Ha). rewrite HS. lra. }
+      apply cadd_mono; [apply cle_refl|]. eapply cle_trans; [apply (IH k)|]. apply cadd_mono; [apply cle_refl|].
+      eapply cle_trans; [|exact (proj2 (pnext_guard _) _)]. apply (expect_mono (pnext (CTree.iter step k))).
+      intros _ q [? ?]. split; [|rewrite HS]; lra. }
     (* any weight [y < 1] returns: take more than [r / (1 - y)] rounds *)
     apply lossless_mass. intros y [Hy Hy'].
-    pose proof (Q.le_max_l r 0). pose proof (Q.le_max_r r 0). set (r' := Qmax r 0) in *.
-    destruct (@Qarchimedean_scale r' (1 - y)) as [n Hn]; [lra|]. fold (N n) in Hn.
+    destruct (@Qarchimedean_scale (Qmax r 0) (1 - y)) as [n Hn]; [lra|]. fold (N n) in Hn.
+    pose proof (Q.le_max_l r 0). pose proof (Q.le_max_r r 0).
     assert (0 <= N n * y) by (apply Qmult_le_0_compat; [apply HN | assumption]).
-    destruct (Gap n i (N n * y + r')) as (_ & a & b & Ha & Hb & ?); [split; lra|].
-    assert (a <= r') by (destruct Ha as [|Ha]; [|apply Hr in Ha as [_ ?]]; lra).
-    destruct Hb as [|(_ & x & Hx & ?)]; [exfalso; lra|]. apply (cut_down _ Hx); [assumption|].
-    apply Qlt_le_weak, (@Qmult_lt_l _ _ (N n)); [specialize (HN n); nra | lra].
+    destruct (Gap n i (N n * y + Qmax r 0)) as (_ & a & b & Ha & Hb & ?); [split; lra|].
+    assert (a <= Qmax r 0) by (destruct Ha as [|Ha]; [|apply Hr in Ha as [_ ?]]; lra).
+    destruct Hb as [|Hb]; [exfalso; lra|].
+    apply (expect_mono _ _ (fun _ => cscal (N n) cone)), (expect_scal_le _ _ (HN n)) in Hb as (_ & x & Hx & ?).
+    - apply (cut_down _ Hx); [assumption|]. apply Qlt_le_weak, (@Qmult_lt_l _ _ (N n)); [specialize (HN n); nra | lra].
+    - intros _ z [? ?]. apply (@cbelow_scal _ 1); [apply HN | apply cle_refl | split; lra].
   Qed.
 
 (*|
@@ -155,20 +181,17 @@ rounds on average.
   Proof.
     intros He Hs H i. assert (0 < / e) by (now apply Qinv_lt_0_compat). assert (/ e * e == 1) by (field; lra).
     apply lossless_iter with (T := fun _ => cbelow (/ e)) (r := / e); [exact Hs | intros j q Hq | apply cle_refl].
-    pose proof (cut_pos _ _ Hq). split; [assumption|]. apply Qnot_le_lt. intro Hqe.
+    split; [exact (cut_pos _ _ Hq)|]. apply Qnot_le_lt. intro Hqe.
     (* the weights of going on, [q], and of ending, [e], would exceed [1] *)
-    destruct (cut_open _ _ Hq) as (q' & ? & Hq'). set (V := 1 + / e).
+    destruct (cut_open _ _ Hq) as (q' & ? & Hq'). set (V := 1 + / e). assert (HV : V == 1 + / e) by reflexivity. clearbody V.
     enough (K : cbelow V V) by (destruct K; lra).
-    apply (proj1 (Hs j) (fun _ => cbelow V)). cbn.
-    refine (expect_mono (pnext (step j)) _ _ _ _ (proj2 (expect_super (pnext (step j))) 1 V _ _ _ _ V _)); cycle 1.
-    1-2: unfold V; lra.
-    { split; [unfold V; lra|]. exists ((q + q') * (1#2)), 1. repeat split; [right | right | unfold V; lra].
-      - split; [lra|]. exists q'. split; [exact Hq' | lra].
-      - split; [lra|]. exists e. split; [apply H | unfold V; lra]. }
-    intros [[| | |[k|x]] ?] y (? & a & b & Ha & Hb & ?); cbn [fst] in *; (split; [assumption|]).
-    4: destruct Ha as [|(_ & ? & (_ & ? & ? & [|[? ?]] & [|[? ?]] & ?) & ?)], Hb as [|(_ & ? & [] & _)]; unfold V; lra.
-    all: assert (0 < V) by (unfold V; lra).
-    all: destruct Ha as [|(_ & ? & [] & _)], Hb as [|(_ & ? & [? ?] & ?)]; nra.
+    apply (expect_const_le (pnext (step j))). eapply expect_mono; cycle 1.
+    - apply (proj2 (expect_super (pnext (step j))) 1 V); [lra .. |]. split; [lra|].
+      exists ((q + q') * (1#2)), 1. repeat split; [right; split; [lra | exists q'; split; [exact Hq' | lra]] | | lra].
+      right; split; [lra | exists e; split; [apply H | rewrite HV; lra]].
+    - intros [[| | |[k|x]] ?] y (? & a & b & Ha & Hb & ?); cbn [fst] in *; (split; [assumption|]).
+      4: destruct Ha as [|(_ & ? & Ha & ?)], Hb as [|(_ & ? & [] & _)]; try apply cbelow_add_le in Ha as [_ ?]; lra.
+      all: destruct Ha as [|(_ & ? & [] & _)], Hb as [|(_ & ? & [? ?] & ?)]; nra.
   Qed.
 End Expected.
 Arguments expected_ret {E B W X} x F.

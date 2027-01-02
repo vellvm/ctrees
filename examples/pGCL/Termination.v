@@ -82,11 +82,7 @@ Proof.
     assert (HU : p * (N s / p) == p * (N s' / p) + 1) by (rewrite HS; field; lra).
     pose proof (HN s). pose proof (HN s').
     eapply cle_trans; [apply expected_br|]. intros q (Hq & a & b & Ha & Hb & ?). split; [assumption|].
-    assert (a <= p * (1 + N s' / p)).
-    { destruct Ha as [|(_ & y & Hy & ?)]; [nra|].
-      apply expected_ret, (@cbelow_add_le 1 (N s' / p)) in Hy as [_ ?]; [nra | lra | assumption]. }
-    assert (b <= (1 - p) * (1 + N s / p)).
-    { destruct Hb as [|(_ & y & Hy & ?)]; [nra|].
-      apply expected_ret, (@cbelow_add_le 1 (N s / p)) in Hy as [_ ?]; [nra | lra | assumption]. }
-    lra.
+    destruct Ha as [|(_ & y & Hy & ?)], Hb as [|(_ & z & Hz & ?)];
+      try (apply expected_ret, (@cbelow_add_le 1 (N s' / p)) in Hy as [_ ?]; [|lra|assumption]);
+      try (apply expected_ret, (@cbelow_add_le 1 (N s / p)) in Hz as [_ ?]; [|lra|assumption]); nra.
 Qed.
