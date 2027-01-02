@@ -31,7 +31,8 @@ From CTree Require Import
      Utils.StringEnv
      Event.Prob
      Eq.Prob.Trans
-     Eq.Prob.PBisim.
+     Eq.Prob.PBisim
+     Eq.Prob.Termination.
 
 From CTreePGCL Require Import Lang.
 

@@ -217,18 +217,28 @@ Section Iter.
   Qed.
 
 (*|
-The transition of a loop is below everything that absorbs one more round.
+What follows the transition of a loop is below everything that absorbs one more
+round.
 |*)
-  Theorem pnext_iter_least (v : I -> M (label E R * S E B R)) :
+  Theorem pnext_iter_bind_least {A} (g : label E R * S E B R -> M A) (v : I -> M A) :
+    (forall i, pnext (step i) >>=p (fun p => match fst p with val (inl i) => v i | _ => bind_move iter_k p >>=p g end) <=p v i) ->
+    forall i, pnext (CTree.iter step i) >>=p g <=p v i.
+  Proof.
+    intros H i. apply pbind_lub_l. intro n. revert i.
+    induction n as [|n IH]; intro i; [cbn [pnext_n]; rewrite pbind_zero; apply pzero_le|].
+    transitivity (pnext_n (Datatypes.S n) (CTree.bind (step i) iter_k) >>=p g); [reflexivity|].
+    etransitivity; [apply pbind_mono with (h := g); [apply pnext_n_bind | reflexivity]|].
+    rewrite pbind_assoc. etransitivity; [|apply H].
+    apply pbind_mono; [reflexivity|]. intros [[| | |[j|r]] ?]; cbn [fst]; try reflexivity.
+    - apply IH.
+    - apply pbind_mono; [apply (pnext_ub (Datatypes.S n) (iter_k (inr r))) | reflexivity].
+  Qed.
+
+  Corollary pnext_iter_least (v : I -> M (label E R * S E B R)) :
     (forall i, pnext (step i) >>=p (fun p => match fst p with val (inl i) => v i | _ => bind_move iter_k p end) <=p v i) ->
     forall i, pnext (CTree.iter step i) <=p v i.
   Proof.
-    intros H i. apply pnext_least; intro n. revert i.
-    induction n as [|n IH]; intro i; [apply pzero_le|].
-    transitivity (pnext_n (Datatypes.S n) (CTree.bind (step i) iter_k)); [reflexivity|].
-    etransitivity; [apply pnext_n_bind|]. etransitivity; [|apply H].
-    apply pbind_mono; [reflexivity|]. intros [[| | |[j|r]] ?]; cbn [fst]; try reflexivity.
-    - apply IH.
-    - apply (pnext_ub (Datatypes.S n) (iter_k (inr r))).
+    intros H i. rewrite <- pbind_ret_r. apply pnext_iter_bind_least. intro j. etransitivity; [|apply H].
+    apply pbind_mono; [reflexivity|]. intros [[| | |[k|r]] ?]; try reflexivity; apply pbind_ret_r.
   Qed.
 End Iter.

@@ -487,6 +487,12 @@ Qed.
 Lemma cscal_cont p (u : nat -> cut) : cscal p (cseq u) <=c cseq (fun n => cscal p (u n)).
 Proof. intros q (? & a & (n & _ & ?) & ?). exists n. split; [trivial|]. split; eauto. Qed.
 
+Lemma cscal_le p r u : p <= r -> cscal p u <=c cscal r u.
+Proof.
+  intros H q (? & a & Ha & ?). split; [assumption|]. exists a. split; [assumption|].
+  pose proof (cut_pos _ _ Ha). nra.
+Qed.
+
 Lemma cscal_ext p r u : p == r -> cscal p u <=c cscal r u.
 Proof. intros H q (? & a & ? & Hq). split; [assumption|]. exists a. split; [assumption | now rewrite <- H]. Qed.
 
@@ -511,6 +517,27 @@ Qed.
 Lemma cadd_comm u v : u +c v <=c v +c u.
 Proof. intros q (? & a & b & ? & ? & ?). split; [assumption|]. exists b, a. repeat split; auto; lra. Qed.
 
+Lemma cadd_r u v : v <=c u +c v.
+Proof.
+  intros q Hq. destruct (cut_open _ _ Hq) as (p & ? & ?). split; [eapply cut_pos; eauto|].
+  exists 0, p. repeat split; [now left | now right | lra].
+Qed.
+
+Lemma cadd_l u v : u <=c u +c v.
+Proof. eapply cle_trans; [apply cadd_r | apply cadd_comm]. Qed.
+
+Lemma cadd_assoc u v w : u +c (v +c w) <=c (u +c v) +c w.
+Proof.
+  intros q (Hq & a & b & Ha & [Hb|(_ & c & d & Hc & Hd & ?)] & ?); pose proof (cut0_pos Ha).
+  - split; [assumption|]. exists a, 0. repeat split; [|now left | lra].
+    destruct Ha as [|Ha]; [now left | right; now apply cadd_l].
+  - pose proof (cut0_pos Hc). pose proof (cut0_pos Hd).
+    destruct (@Qsplit_lt q (a + c) d) as (x & y & ? & ? & X & Y & ?); [lra .. |].
+    split; [assumption|]. exists x, y. repeat split; [| | assumption].
+    + destruct X; [now left | right]. split; [assumption | now exists a, c].
+    + destruct Y; [now left|]. destruct Hd as [|Hd]; [exfalso; lra | right; apply (cut_down _ Hd); lra].
+Qed.
+
 Lemma cbelow_add x y : 0 <= x -> 0 <= y -> cbelow (x + y) <=c cbelow x +c cbelow y.
 Proof.
   intros Hx Hy q [Hq H]. destruct (Qsplit_lt Hx Hy Hq H) as (a & b & ? & ? & A & B & ?).
@@ -523,6 +550,12 @@ Lemma cbelow_scal p x u : 0 <= p -> cbelow x <=c u -> cbelow (p * x) <=c cscal p
 Proof.
   intros Hp Hu q [Hq H]. destruct (@Qscale_open p q x) as (y & ? & ? & ?); auto.
   split; [assumption|]. exists y. split; [apply Hu; now split | assumption].
+Qed.
+
+Lemma cbelow_add_le x y : 0 <= x -> 0 <= y -> cbelow x +c cbelow y <=c cbelow (x + y).
+Proof.
+  intros Hx Hy q (Hq & a & b & Ha & Hb & ?). split; [assumption|].
+  assert (a <= x) by (destruct Ha as [|[? ?]]; lra). assert (b <= y) by (destruct Hb as [|[? ?]]; lra). lra.
 Qed.
 
 Lemma cscal_merge p u : 0 <= p <= 1 -> cscal p u +c cscal (1 - p) u ==c u.
@@ -577,6 +610,41 @@ Proof.
   apply (expect_jensen m (ν := fun G => n (fun b => G (fun a => F a b)))). split.
   - intros G H HGH. apply expect_mono. intro b. apply HGH.
   - intros p r G H Hp Hr. now apply (expect_super n).
+Qed.
+
+(** Weighing is linear. *)
+Lemma expect_add_scal {A} (m : spmf A) p F G : 0 <= p ->
+  m (fun a => F a +c cscal p (G a)) <=c m F +c cscal p (m G).
+Proof.
+  intro Hp. apply (expect_jensen m (ν := fun m => m F +c cscal p (m G))). split.
+  - intros H K HK. apply cadd_mono; [|apply cscal_mono]; apply HK.
+  - intros x r H K Hx Hr. eapply cle_trans; [apply cadd_mono; now apply cscal_add|].
+    eapply cle_trans; [apply cadd_medial|]. apply cadd_mono; [apply cle_refl|].
+    eapply cle_trans; [apply cadd_mono; now apply cscal_comm | now apply cadd_scal].
+Qed.
+
+(** A constant weighs at most itself. *)
+Lemma expect_const_le {A} (m : spmf A) u : m (fun _ => u) <=c u.
+Proof.
+  set (ν := fun G : (A -> cut) -> cut => csup (fun x => u x) (fun x => cscal x (G (fun _ => cone)))).
+  eapply cle_trans; [|eapply cle_trans; [apply (expect_jensen m (ν := ν))|]].
+  - apply expect_mono. intros a q Hq. destruct (cut_open _ _ Hq) as (p & ? & Hp). exists p. split; [exact Hp|].
+    pose proof (cut_pos _ _ Hq). apply (@cbelow_scal p 1); [lra | apply cle_refl | split; lra].
+  - split.
+    + intros G H HGH q (x & Hx & Hq). exists x. split; [exact Hx | exact (cscal_mono (HGH _) Hq)].
+    + intros p r G H Hp Hr q (Hq & a & b & Ha & Hb & ?).
+      assert (exists x, u x /\ cut0 (cscal p (cscal x (G (fun _ => cone)))) a /\
+        cut0 (cscal r (cscal x (H (fun _ => cone)))) b) as (x & Hx & Ha' & Hb').
+      { destruct Ha as [Ha|(? & a' & (x & Hx & Ha') & ?)], Hb as [Hb|(? & b' & (y & Hy & Hb') & ?)].
+        - exfalso; lra.
+        - exists y. split; [exact Hy|]. split; [now left | right; split; eauto].
+        - exists x. split; [exact Hx|]. split; [right; split; eauto | now left].
+        - destruct (Qlt_le_dec x y); [exists y | exists x]; (split; [assumption|]); split; right; (split; [assumption|]);
+            (eexists; split; [|eassumption]); first [eassumption | eapply cscal_le; [|eassumption]; lra]. }
+      exists x. split; [exact Hx|]. pose proof (cut_pos _ _ Hx). apply cadd_scal; [assumption|].
+      eapply cadd_mono; [now apply cscal_comm .. |]. split; [assumption | now exists a, b].
+  - intros q (x & Hx & Hq & a & Ha & ?). apply expect_mass in Ha as [? ?].
+    pose proof (cut_pos _ _ Hx). apply (cut_down _ Hx); [assumption | nra].
 Qed.
 
 Program Definition spmf_ret {A} (a : A) : spmf A := {| expect F := F a |}.
@@ -648,6 +716,9 @@ Definition spmf_rel {A B} (R : A -> B -> Prop) (m : spmf A) (n : spmf B) : Prop 
 #[global] Instance SPMF_spmf : SPMF spmf :=
   {| pzero := @spmf_zero; ple := @spmf_le; plub := @spmf_lub; prel := @spmf_rel |}.
 
+Lemma expect_peq {A} (m n : spmf A) F : m ==p n -> m F ==c n F.
+Proof. intros [H K]. split; [apply H | apply K]. Qed.
+
 #[global] Instance SPMFLaws_spmf : SPMFLaws spmf.
 Proof.
   constructor; cbn.
@@ -687,6 +758,17 @@ Qed.
 
 #[global] Instance SPMFComm_spmf : SPMFComm spmf.
 Proof. intros A B C m n k; split; intro F; apply expect_comm. Qed.
+
+Lemma lossless_mass {A} (m : spmf A) : cone <=c m (fun _ => cone) -> lossless m.
+Proof.
+  intro Hm. split; intro F; [exact (expect_const_le m (F tt))|]. intros q Hq.
+  destruct (cut_open _ _ Hq) as (p & ? & Hp). pose proof (cut_pos _ _ Hq).
+  assert (K : m (fun _ => cscal p cone +c cscal 0 cone) q).
+  { apply (expect_super m); [lra .. |]. apply cadd_l, (@cbelow_scal p 1); [lra | exact Hm | split; lra]. }
+  revert K. apply (expect_mono m) with (G := fun _ => F tt).
+  intros _ x (? & a & b & Ha & Hb & ?). apply (cut_down _ Hp); [assumption|].
+  destruct Ha as [|(_ & ? & [? ?] & ?)], Hb as [|(_ & ? & _ & ?)]; nra.
+Qed.
 
 (** ** The biased coin *)
 
@@ -797,49 +879,6 @@ Proof.
   unfold possible; cbn. intros [[-> H]|[-> H]]; (split; [lra|]).
   - exists (p * (1#2)), 0. repeat split; [right; now apply L | left; reflexivity | lra].
   - exists 0, ((1 - p) * (1#2)). repeat split; [left; reflexivity | right; apply L; lra | lra].
-Qed.
-
-Theorem exits_spmf (d : spmf bool) : lossless d -> possible d (fun b => b) -> exits d.
-Proof.
-  intros Hd Hp A m n Hn F q Hq.
-  destruct (cut_open _ _ Hq) as (a & Hqa & Ha). destruct (cut_open _ _ Hp) as (e & He & Hde).
-  pose proof (cut_pos _ _ Hq) as Hq0.
-  assert (Hbelow : forall (u : cut) x, u x -> cbelow x <=c u)
-    by (intros u x Hx y [? ?]; apply (cut_down _ Hx); [assumption | lra]).
-  (* one round: if [y] is reached, so is [y + (a - y) * e] *)
-  assert (Round : forall y, 0 <= y -> y <= q -> cbelow y <=c n F -> cbelow (y + (a - y) * e) <=c n F).
-  { intros y Hy Hyq Hyn.
-    assert (0 <= (a - y) * e) by (apply Qmult_le_0_compat; lra).
-    eapply cle_trans; [|exact (Hn F)].
-    eapply cle_trans; [now apply cbelow_add|].
-    eapply cle_trans.
-    { apply cadd_mono with (u' := cscal y (d (fun _ => cone)))
-        (v' := cscal (a - y) (d (fun b => if b then cone else czero))).
-      - eapply cle_trans; [| apply (cbelow_scal (x := 1) Hy), (proj2 Hd (fun _ => cone))].
-        intros x [? ?]; split; lra.
-      - apply cbelow_scal; [lra | now apply Hbelow]. }
-    eapply cle_trans; [apply (expect_super d); lra|].
-    cbn. apply expect_mono. intros [|] x (Hx & b & c & Hb & Hc & Hbc).
-    - apply (cut_down _ Ha); [assumption|].
-      assert (b <= y) by (destruct Hb as [|(_ & z & [? ?] & ?)]; [lra | nra]).
-      assert (c <= a - y) by (destruct Hc as [|(_ & z & [? ?] & ?)]; [lra | nra]). lra.
-    - apply Hyn. split; [assumption|].
-      assert (c == 0) by (destruct Hc as [|(_ & ? & [] & _)]; assumption).
-      destruct Hb as [|(_ & z & [? ?] & ?)]; [lra | nra]. }
-  set (g := (a - q) * e). assert (Hg : 0 < g) by (unfold g; apply Qmult_lt_0_compat; lra).
-  assert (Rounds : forall k x, x <= inject_Z (Z.of_nat k) * g -> x <= q + g -> cbelow x <=c n F).
-  { induction k as [|k IH]; intros x Hx Hxq.
-    - intros y [? ?]. exfalso. change (inject_Z (Z.of_nat 0)) with 0 in Hx. lra.
-    - rewrite Nat2Z.inj_succ, <- Z.add_1_r, inject_Z_plus in Hx. change (inject_Z 1) with 1 in Hx.
-      assert (exists y, 0 <= y /\ y <= q /\ x <= y + g /\ cbelow y <=c n F) as (y & ? & ? & ? & Hy).
-      { destruct (Qlt_le_dec (x - g) 0).
-        - exists 0. repeat split; try lra. intros z [? ?]. exfalso; lra.
-        - exists (x - g). repeat split; try lra. apply IH; lra. }
-      eapply cle_trans; [| now apply (Round y)].
-      assert (g <= (a - y) * e) by (unfold g; apply Qmult_le_compat_r; lra).
-      intros z [? ?]; split; lra. }
-  destruct (Qarchimedean_scale (q + g) Hg) as [k Hk].
-  apply (Rounds k (q + g)); [lra | lra | split; lra].
 Qed.
 
 (** ** The uniform distribution *)
