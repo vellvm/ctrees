@@ -2,72 +2,42 @@
   (name extracted)
   (wrapped false)
   )
-(coq.extraction
+(rocq.extraction
   (prelude Extract)
-  (theories CTree CTreeImp ImpBrEx)
-  (extracted_modules
-    Applicative
-    Ascii
-    Basics0
-    Basics
-    BinNat
-    BinNums
-    BinPos
-    Bool
-    Byte
-    CategoryOps
-    Char0
-    Consider
-    CTreeDefinitions
-    Datatypes
-    DecidableClass
-    Decimal
-    EitherMonad
-    Extras
-    ExtrOcamlIntConv
-    Fin
-    Fold
-    FoldStateT
-    FMapAList
-    Function
-    Functor
-    Hexadecimal
-    ImpBr
-    ImpBrEx
-    Index
-    Interp
-    ITreeDefinition
-    List0
-    ListDef
-    Logic
-    MapDefault
-    Maps
-    MonadExc
-    MonadFix
-    Monad
-    MonadPlus
-    MonadReader
-    MonadState
-    MonadTrans
-    MonadWriter
-    MonadZero
-    Monoid
-    Nat
-    Number
-    OptionMonad
-    PeanoNat
-    PosDef
-    ReaderMonad
-    Reducible
-    RelDec
-    Specif
-    State
-    StateMonad
-    String0
-    String1
-    Subevent
-    Sum
-    Utils
-    Wf0
-    Wf
+  (theories CTree CTreeImp ImpBrEx Stdlib Coinduction RelationAlgebra)
+  (extracted_files
+    Ascii.ml Ascii.mli
+    BinNat.ml BinNat.mli
+    BinNums.ml BinNums.mli
+    BinPos.ml BinPos.mli
+    Bool.ml Bool.mli
+    Byte.ml Byte.mli
+    CTreeDefinitions.ml CTreeDefinitions.mli
+    Classes.ml Classes.mli
+    Datatypes.ml Datatypes.mli
+    DecidableClass.ml DecidableClass.mli
+    Decimal.ml Decimal.mli
+    ExtrOcamlIntConv.ml ExtrOcamlIntConv.mli
+    Fin.ml Fin.mli
+    Fold.ml Fold.mli
+    FoldStateT.ml FoldStateT.mli
+    Function.ml Function.mli
+    Hexadecimal.ml Hexadecimal.mli
+    ImpBr.ml ImpBr.mli
+    ImpBrEx.ml ImpBrEx.mli
+    Index.ml Index.mli
+    Iteration.ml Iteration.mli
+    List0.ml List0.mli
+    ListDef.ml ListDef.mli
+    Logic.ml Logic.mli
+    Nat.ml Nat.mli
+    Number.ml Number.mli
+    PeanoNat.ml PeanoNat.mli
+    PosDef.ml PosDef.mli
+    Specif.ml Specif.mli
+    String0.ml String0.mli
+    StringEnv.ml StringEnv.mli
+    Subevent.ml Subevent.mli
+    Sum.ml Sum.mli
+    Wf.ml Wf.mli
 ))

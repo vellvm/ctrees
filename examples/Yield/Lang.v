@@ -6,31 +6,13 @@ From Stdlib Require Import
      Setoid
      RelationClasses.
 
-From ExtLib Require Import
-     Data.String
-     Structures.Monad
-     Structures.Traversable
-     Data.Monads.StateMonad
-     Data.List
-     Data.Map.FMapAList.
-
-(* Universe issue, TO FIX *)
-Unset Universe Checking.
 Unset Auto Template Polymorphism.
-
-From ITree Require Import
-     ITree
-     Basics.CategoryKleisli
-     Events.State
-     Events.StateFacts
-     Events.MapDefault.
 
 From Coinduction Require Import all.
 
 From CTree Require Import
      CTree
      Eq
-     Eq.WBisim
      Interp.FoldCTree
      Interp.FoldStateT
 .
@@ -39,12 +21,13 @@ From CTreeYield Require Import
      Par
      Util.
 
+From CTree.Utils Require StringEnv.
+
 From Equations Require Import Equations.
 
 Import ListNotations.
 Import CTreeNotations.
-Import WBisimNotations.
-Local Open Scope monad_scope.
+Local Open Scope ctree_scope.
 Local Open Scope string_scope.
 
 (** Imp manipulates a countable set of variables represented as [string]s: *)
@@ -84,16 +67,16 @@ Section Denote1.
 
   Fixpoint denote_expr (e : expr) : ctree E void1 value :=
     match e with
-    | Var v     => x <- trigger (rd v) ;; trigger Yield;; ret x
-    | Lit n     => ret n
-    | Plus a b  => l <- denote_expr a ;; r <- denote_expr b ;; ret (l + r)%nat
-    | Minus a b => l <- denote_expr a ;; r <- denote_expr b ;; ret (l - r)
-    | Mult a b  => l <- denote_expr a ;; r <- denote_expr b ;; ret (l * r)
+    | Var v     => x <- trigger (rd v) ;; trigger Yield;; Ret x
+    | Lit n     => Ret n
+    | Plus a b  => l <- denote_expr a ;; r <- denote_expr b ;; Ret (l + r)%nat
+    | Minus a b => l <- denote_expr a ;; r <- denote_expr b ;; Ret (l - r)
+    | Mult a b  => l <- denote_expr a ;; r <- denote_expr b ;; Ret (l * r)
     end.
 
   Fixpoint denote_imp (s : stmt) : ctree E void1 unit :=
     match s with
-    | Assign x e =>  v <- denote_expr e ;; u <- trigger (wr x v) ;; ret u
+    | Assign x e =>  v <- denote_expr e ;; u <- trigger (wr x v) ;; Ret u
     | Seq a b    =>  denote_imp a ;; denote_imp b
     | If i t e   =>
         v <- denote_expr i ;;
@@ -102,8 +85,8 @@ Section Denote1.
     | While t b =>
         while (v <- denote_expr t ;;
 	           if is_true v
-               then denote_imp b ;; ret (inl tt)
-               else ret (inr tt))
+               then denote_imp b ;; Ret (inl tt)
+               else Ret (inr tt))
 
     | Fork t1 t2 =>
         b <- trigger Par.Fork;;
@@ -111,7 +94,7 @@ Section Denote1.
         | true => denote_imp t1
         | false => denote_imp t2
         end
-    | Skip => ret tt
+    | Skip => Ret tt
     | YieldS => trigger Yield
     end.
 
@@ -122,7 +105,7 @@ Section Denote1.
     fun _ e =>
       match e with
       | inl1 y => trigger y
-      | inr1 (inl1 s) => match s with Spawn => ret tt end (* erase spawn events *)
+      | inr1 (inl1 s) => match s with Spawn => Ret tt end (* erase spawn events *)
       | inr1 (inr1 m) => trigger m
       end.
 
@@ -132,7 +115,7 @@ Section Denote1.
   Definition handle_yield : (yieldE +' MemE) ~> ctree MemE Bn :=
     fun _ e =>
       match e with
-      | inl1 s => match s with Yield => ret tt end (* erase yield events *)
+      | inl1 s => match s with Yield => Ret tt end (* erase yield events *)
       | inr1 m => trigger m
       end.
 
@@ -140,13 +123,13 @@ Section Denote1.
     Fold.interp handle_yield (T:=unit).
 
   (* list of key value pairs *)
-  Definition env := alist var value.
+  Definition env := list (var * value)%type.
 
   Definition handle_state : MemE ~> Monads.stateT env (ctree void1 Bn) :=
     fun _ e s =>
       match e with
-      | rd x => Ret (s, lookup_default x 0%nat s)
-      | wr x v => Ret (Maps.add x v s, tt)
+      | rd x => Ret (s, StringEnv.lookup x s)
+      | wr x v => Ret (StringEnv.update x v s, tt)
       end.
 
   Definition interp_imp (t : stmt) : Monads.stateT env (ctree void1 Bn) unit :=
@@ -197,18 +180,18 @@ Section Denote1.
   Qed.
 
   Lemma schedule_order (t1 t1' t2 t2' : ctree E void1 unit)
-    (Ht1 : t1 ~ t1')
-    (Ht2 : t2 ~ t2') :
+    (Ht1 : t1 ≃ t1')
+    (Ht2 : t2 ≃ t2') :
     BrS (branchn 2) (fun i' : fin 2 =>
                  schedule 2
                           (cons_vec t1 (fun _ => t2))
-                          (Some i')) ~
+                          (Some i')) ≃
     BrS (branchn 2) (fun i' : fin 2 =>
                  schedule 2
                           (cons_vec t2' (fun _ => t1'))
                           (Some i')).
   Proof.
-    apply sb_brS; intros i; exists (p i); [| symmetry];
+    apply sbisim_brS; intros i; exists (p i); [| symmetry];
       apply schedule_permutation with (q:=p);
       try solve [intros i0; dependent destruction i0; simp cons_vec];
       try solve [apply p_inverse];
@@ -219,18 +202,18 @@ Section Denote1.
   Qed.
 
   Lemma schedule_order' (t1 t1' t2 t2' : ctree E void1 unit)
-    (Ht1 : t1 ~ t1')
-    (Ht2 : t2 ~ t2') :
+    (Ht1 : t1 ≃ t1')
+    (Ht2 : t2 ≃ t2') :
     Br (branchn 2) (fun i' : fin 2 =>
                  schedule 2
                           (cons_vec t1 (fun _ => t2))
-                          (Some i')) ~
+                          (Some i')) ≃
     Br (branchn 2) (fun i' : fin 2 =>
                  schedule 2
                           (cons_vec t2' (fun _ => t1'))
                           (Some i')).
   Proof.
-    apply sb_br; intros i; exists (p i); [| symmetry];
+    apply sbisim_br; intros i; exists (p i); [| symmetry];
       apply schedule_permutation with (q:=p);
       try solve [intros i0; dependent destruction i0; simp cons_vec];
       try solve [apply p_inverse];
@@ -241,17 +224,17 @@ Section Denote1.
   Qed.
 
   Lemma schedule_order'' (t1 t1' t2 t2' : ctree E void1 unit)
-    (Ht1 : t1 ~ t1')
-        (Ht2 : t2 ~ t2') :
-    schedule 2 (cons_vec t1 (fun _ => t2)) None ~
+    (Ht1 : t1 ≃ t1')
+        (Ht2 : t2 ≃ t2') :
+    schedule 2 (cons_vec t1 (fun _ => t2)) None ≃
     schedule 2 (cons_vec t2' (fun _ => t1')) None.
   Proof.
     do 2 rewrite rewrite_schedule. simp schedule_match.
-    apply sb_vis. intros. apply schedule_order'; auto.
+    apply sbisim_vis_eq. intros. apply schedule_order'; auto.
   Qed.
 
   Lemma commut_forks s1 s2 :
-    interp_concurrency (Fork s1 (Fork s2 Skip)) ~
+    interp_concurrency (Fork s1 (Fork s2 Skip)) ≃
     interp_concurrency (Fork s2 (Fork s1 Skip)).
   Proof.
     unfold interp_concurrency.
@@ -259,17 +242,17 @@ Section Denote1.
     unfold trigger.
     (* not sure why we can't just rewrite twice, but we can below *)
     rewrite bind_vis. symmetry. rewrite bind_vis.
-    apply sb_vis. intros []. do 2 rewrite bind_ret_l.
+    apply sbisim_vis_eq. intros []. do 2 rewrite bind_ret_l.
     do 2 rewrite bind_vis.
-    apply sb_vis. intros []. do 2 rewrite bind_ret_l.
-    apply sb_guard_lr.
+    apply sbisim_vis_eq. intros []. do 2 rewrite bind_ret_l.
+    rewrite !sbisim_guard.
 
     do 2 rewrite rewrite_schedule. simp schedule_match.
-    apply sb_vis. intros [].
+    apply sbisim_vis_eq. intros [].
     apply schedule_order'; try solve [apply denote_imp_bounded]; reflexivity.
   Qed.
 
-  Notation br1 t := (br (branchn 1) (fun _ => t)).
+  Abbreviation br1 t := (br (branchn 1) (fun _ => t)).
 
   Lemma fork_skip_equ s :
     interp_concurrency (Fork s Skip)
@@ -325,7 +308,7 @@ Section Denote1.
   Qed.
 
   Lemma br1_guard {F X} (t : ctree F Bn X) :
-    br1 t ~ Guard t.
+    br1 t ≃ Guard t.
   Proof.
     step; split; intros ?? TR; inv_trans.
     - exists l, t'; split; [| split]; etrans.
@@ -336,67 +319,67 @@ Section Denote1.
 
   (* first one has one more yield *)
   Lemma yield_yield_fork s :
-    interp_yield (interp_spawn (interp_concurrency (Seq YieldS (Seq YieldS s)))) ~
+    interp_yield (interp_spawn (interp_concurrency (Seq YieldS (Seq YieldS s)))) ≃
     interp_yield (interp_spawn (interp_concurrency (Fork s Skip))).
   Proof.
     rewrite yield_equ, fork_skip_equ.
     unfold interp_yield, interp_spawn.
 
-    repeat (unfold trigger; rewrite ?interp_bind, ?interp_vis, ?interp_ret, ?bind_ret_l, ?interp_guard, ?sb_guard; cbn).
+    repeat (unfold trigger; rewrite ?interp_bind, ?interp_vis, ?interp_ret, ?bind_ret_l, ?interp_guard, ?sbisim_guard; cbn).
     rewrite ?interp_br', ?subevent_subevent, ?br1_guard.
-    repeat (unfold trigger; rewrite ?interp_bind, ?interp_vis, ?interp_ret, ?bind_ret_l, ?interp_guard, ?sb_guard; cbn).
+    repeat (unfold trigger; rewrite ?interp_bind, ?interp_vis, ?interp_ret, ?bind_ret_l, ?interp_guard, ?sbisim_guard; cbn).
     rewrite yield_equ.
-    rewrite ?interp_guard, sb_guard.
-    repeat (unfold trigger; rewrite ?interp_bind, ?interp_vis, ?interp_ret, ?bind_ret_l, ?interp_guard, ?sb_guard; cbn).
+    rewrite ?interp_guard, sbisim_guard.
+    repeat (unfold trigger; rewrite ?interp_bind, ?interp_vis, ?interp_ret, ?bind_ret_l, ?interp_guard, ?sbisim_guard; cbn).
     rewrite ?interp_br', ?subevent_subevent, ?br1_guard.
-    repeat (unfold trigger; rewrite ?interp_bind, ?interp_vis, ?interp_ret, ?bind_ret_l, ?interp_guard, ?sb_guard; cbn).
+    repeat (unfold trigger; rewrite ?interp_bind, ?interp_vis, ?interp_ret, ?bind_ret_l, ?interp_guard, ?sbisim_guard; cbn).
     unfold trigger.
     reflexivity.
   Qed.
 
   Lemma fork_skip_yield s :
-    interp_spawn (interp_concurrency (Seq YieldS s)) ~
+    interp_spawn (interp_concurrency (Seq YieldS s)) ≃
     interp_spawn (interp_concurrency (Fork s Skip)).
   Proof.
     rewrite yield_equ, fork_skip_equ.
     unfold interp_spawn.
-    repeat (unfold trigger; rewrite ?interp_bind, ?interp_vis, ?interp_ret, ?bind_ret_l, ?interp_guard, ?sb_guard; cbn).
+    repeat (unfold trigger; rewrite ?interp_bind, ?interp_vis, ?interp_ret, ?bind_ret_l, ?interp_guard, ?sbisim_guard; cbn).
     upto_bind_eq; intros [].
     reflexivity.
   Qed.
 
   Lemma spawn_skip s :
-    interp_yield (interp_spawn (interp_concurrency (Fork s Skip))) ~
+    interp_yield (interp_spawn (interp_concurrency (Fork s Skip))) ≃
     interp_yield (interp_spawn (interp_concurrency s)).
   Proof.
     rewrite fork_skip_equ.
     unfold interp_yield, interp_spawn.
-    repeat (unfold trigger; rewrite ?interp_bind, ?interp_vis, ?interp_ret, ?bind_ret_l, ?interp_guard, ?sb_guard; cbn).
+    repeat (unfold trigger; rewrite ?interp_bind, ?interp_vis, ?interp_ret, ?bind_ret_l, ?interp_guard, ?sbisim_guard; cbn).
     rewrite ?interp_br', ?subevent_subevent, br1_guard.
-    repeat (unfold trigger; rewrite ?interp_bind, ?interp_vis, ?interp_ret, ?bind_ret_l, ?interp_guard, ?sb_guard; cbn).
+    repeat (unfold trigger; rewrite ?interp_bind, ?interp_vis, ?interp_ret, ?bind_ret_l, ?interp_guard, ?sbisim_guard; cbn).
     reflexivity.
   Qed.
 
   Lemma while_true_unfold_sbisim s1 :
-    denote_imp (While (Lit 1%nat) s1) ~ denote_imp s1;; denote_imp (While (Lit 1%nat) s1).
+    denote_imp (While (Lit 1%nat) s1) ≃ denote_imp s1;; denote_imp (While (Lit 1%nat) s1).
   Proof.
     cbn. unfold while. rewrite unfold_iter at 1.
     rewrite bind_ret_l. unfold is_true.
     assert ((1 =? 0)%nat = false) by reflexivity.
     rewrite H. unfold E. rewrite bind_bind.
     upto_bind_eq; intros [].
-    rewrite bind_ret_l. apply sb_guard.
+    rewrite bind_ret_l. apply sbisim_guard.
   Qed.
 
   Lemma commut_forks_unfold s :
-    interp_concurrency (Fork (While (Lit 1%nat) YieldS) (Fork s Skip)) ~
+    interp_concurrency (Fork (While (Lit 1%nat) YieldS) (Fork s Skip)) ≃
     interp_concurrency (Fork s (Fork (Seq YieldS (While (Lit 1%nat) YieldS)) Skip)).
   Proof.
     unfold interp_concurrency.
     do 2 rewrite schedule_forks_equ.
     upto_bind_eq; intros [].
     upto_bind_eq; intros [].
-    apply sb_guard_lr.
+    rewrite !sbisim_guard.
 
     apply schedule_order''.
     reflexivity.
@@ -405,7 +388,7 @@ Section Denote1.
 
   Lemma assign_equ :
     interp_concurrency (Assign "x" (Lit 2)) ≅
-                       (vis (wr "x" 2) (fun _ => Guard (ret tt))).
+                       (vis (wr "x" 2) (fun _ => Guard (Ret tt))).
   Proof.
     unfold interp_concurrency. cbn.
 
@@ -422,7 +405,7 @@ Section Denote1.
   Lemma fork_assign_assign_equ :
     interp_concurrency (Fork (Assign "x" (Lit 2))
                              (Assign "x" (Lit 1%nat))) ≅
-                       trigger Spawn;; (vis (wr "x" 1%nat) (fun _ => (Guard (trigger Yield;; br1 ((vis (wr "x" 2) (fun _ => Guard (ret tt)))))))).
+                       trigger Spawn;; (vis (wr "x" 1%nat) (fun _ => (Guard (trigger Yield;; br1 ((vis (wr "x" 2) (fun _ => Guard (Ret tt)))))))).
   Proof.
     unfold interp_concurrency. cbn.
 
@@ -455,25 +438,9 @@ Section Denote1.
     rewrite rewrite_schedule. simp schedule_match. reflexivity.
   Qed.
 
-  Lemma filter_filter : forall {A} f (l : list A), filter f (filter f l) = filter f l.
-  Proof.
-    intros. induction l.
-    - reflexivity.
-    - cbn. destruct (f a) eqn:?.
-      + cbn. rewrite Heqb. f_equal. apply IHl.
-      + apply IHl.
-  Qed.
-
-  Lemma alist_add_alist_add : forall {K RD_K V}, RelDec.RelDec_Correct (RD_K) ->
-                                            forall k v v' l, @alist_add K eq RD_K V k v (alist_add _ k v' l) = alist_add _ k v l.
-  Proof.
-    intros. unfold alist_add, alist_remove. cbn. rewrite filter_filter.
-    rewrite RelDec.rel_dec_eq_true; auto.
-  Qed.
-
   Lemma interp_fork_assign_assign s :
     interp_imp (Fork (Assign "x" (Lit 2))
-                             (Assign "x" (Lit 1%nat))) s ~
+                             (Assign "x" (Lit 1%nat))) s ≃
     interp_imp (Assign "x" (Lit 2)) s.
   Proof.
     unfold interp_imp.
@@ -483,33 +450,33 @@ Section Denote1.
     rewrite interp_bind. unfold trigger. rewrite interp_vis.
     cbn. rewrite bind_ret_l. setoid_rewrite interp_ret.
     rewrite ?interp_bind, ?interp_guard, ?bind_guard, interp_state_guard.
-    rewrite sb_guard.
+    rewrite sbisim_guard.
     rewrite interp_ret, bind_ret_l.
 
     rewrite interp_vis; cbn.
     unfold trigger; rewrite interp_vis; cbn.
     rewrite bind_vis, interp_vis; cbn.
     rewrite interp_state_bind, interp_state_trigger.
-    repeat (cbn; rewrite ?bind_bind, ?bind_ret_l, ?bind_guard, ?sb_guard, ?interp_guard, ?interp_state_guard).
+    repeat (cbn; rewrite ?bind_bind, ?bind_ret_l, ?bind_guard, ?sbisim_guard, ?interp_guard, ?interp_state_guard).
     unfold trigger. rewrite interp_bind, interp_vis; cbn.
     rewrite bind_vis, interp_vis; cbn.
     rewrite interp_state_bind, interp_state_trigger.
-    repeat (cbn; rewrite ?bind_bind, ?bind_ret_l, ?bind_guard, ?sb_guard, ?interp_guard, ?interp_state_guard).
+    repeat (cbn; rewrite ?bind_bind, ?bind_ret_l, ?bind_guard, ?sbisim_guard, ?interp_guard, ?interp_state_guard).
     unfold trigger. rewrite interp_bind, interp_vis; cbn.
-    repeat (cbn; rewrite ?bind_bind, ?bind_ret_l, ?bind_guard, ?sb_guard, ?interp_ret, ?interp_guard, ?interp_state_guard).
-    symmetry; rewrite ?sb_guard; symmetry.
+    repeat (cbn; rewrite ?bind_bind, ?bind_ret_l, ?bind_guard, ?sbisim_guard, ?interp_ret, ?interp_guard, ?interp_state_guard).
+    symmetry; rewrite ?sbisim_guard; symmetry.
     rewrite ?interp_br', interp_state_br.
     unfold branch; cbn. rewrite bind_br.
-    apply sb_br_l; [exact Fin.F1 |].
+    apply (sbisim_br_l _ Fin.F1).
     intros ?.
-    repeat (cbn; rewrite ?bind_bind, ?bind_ret_l, ?bind_guard, ?sb_guard, ?interp_ret, ?interp_guard, ?interp_state_guard).
+    repeat (cbn; rewrite ?bind_bind, ?bind_ret_l, ?bind_guard, ?sbisim_guard, ?interp_ret, ?interp_guard, ?interp_state_guard).
     rewrite interp_vis; cbn.
     unfold trigger; rewrite bind_vis, interp_vis; cbn.
     rewrite interp_state_bind, interp_state_trigger.
-    repeat (cbn; rewrite ?bind_bind, ?bind_ret_l, ?bind_guard, ?sb_guard, ?interp_guard, ?interp_state_guard).
+    repeat (cbn; rewrite ?bind_bind, ?bind_ret_l, ?bind_guard, ?sbisim_guard, ?interp_guard, ?interp_state_guard).
     rewrite ?interp_ret, ?interp_state_ret.
-    apply sb_ret.
-    rewrite alist_add_alist_add. 2: apply RelDec_Correct_string. reflexivity.
+    apply sbisim_ret. cbn.
+    now rewrite StringEnv.update_update.
   Qed.
 
 End Denote1.

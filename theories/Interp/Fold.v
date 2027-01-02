@@ -1,12 +1,6 @@
 (* begin hide *)
 
-From ExtLib Require Import
-     Structures.Functor
-     Structures.Monad.
-
-From ITree Require Import
-     Basics.Basics
-     Core.Subevent.
+From CTree.Utils Require Import Classes.
 
 From CTree Require Import
      CTreeDefinitions
@@ -93,73 +87,16 @@ Definition translate {E F C} (h : E ~> F) : ctree E C ~> ctree F C
 
 Arguments translate {E F C} h [T].
 
-(** Useful congruences and lemmas for [interp] and [refine] *)
-#[global] Instance interp_equ {E F B C X} `{HasB: B -< C} h:
-  Proper (equ eq ==> @equ F C X X eq)
-    (@interp E B _ _ _ _ _ _ _ h X).
-Proof.
-  cbn.
-  coinduction R CH.
-  intros. setoid_rewrite unfold_iter.
-  step in H. inv H; setoid_rewrite <- H1; setoid_rewrite <- H2.
-  - now setoid_rewrite bind_ret_l.
-  - now setoid_rewrite bind_stuck.
-  - setoid_rewrite bind_ret_l.
-    constructor; eauto.
-  - setoid_rewrite bind_map.
-    setoid_rewrite bind_step.
-    constructor; rewrite ! bind_ret_l.
-    step; constructor.
-    eauto.
-  - setoid_rewrite bind_bind. setoid_rewrite bind_ret_l.
-    upto_bind_eq.
-    constructor. intros.
-    apply CH. apply REL.
-  - setoid_rewrite bind_bind.
-    upto_bind_eq.
-    setoid_rewrite bind_ret_l.
-    constructor.
-    apply CH. apply REL.
-Qed.
-
-#[global] Instance refine_equ {E C D X} (h : C ~> ctree E D):
-  Proper (equ eq ==> @equ E D X X eq) (@refine E C _ _ _ _ _ _ _ h X).
-Proof.
-  cbn.
-  coinduction R CH.
-  intros. setoid_rewrite unfold_iter.
-  step in H. inv H; setoid_rewrite <- H1; setoid_rewrite <- H2.
-  - now setoid_rewrite bind_ret_l.
-  - now setoid_rewrite bind_stuck.
-  - setoid_rewrite bind_ret_l.
-    constructor; eauto.
-  - setoid_rewrite bind_map.
-    setoid_rewrite bind_step.
-    constructor; rewrite ! bind_ret_l.
-    step; constructor.
-    eauto.
-  - setoid_rewrite bind_bind. setoid_rewrite bind_trigger.
-    constructor. intros.
-    setoid_rewrite bind_ret_l.
-    step. constructor.
-    apply CH. apply REL.
-  - setoid_rewrite bind_bind.
-    upto_bind_eq.
-    setoid_rewrite bind_ret_l.
-    constructor.
-    apply CH. apply REL.
-Qed.
-
 (** [translate] lemmas *)
 
 (** Unfolding of [translate]. *)
-Notation translate_ h t :=
+Abbreviation translate_ h t :=
   (match observe t with
    | RetF x => Ret x
    | StuckF => Stuck
    | StepF t => Step (translate h t)
    | GuardF t => Guard (translate h t)
-   | VisF e k => Vis (h _ e) (fun x => translate h (k x))
+   | VisF e k => Vis (h%function _ e) (fun x => translate h (k x))
    | BrF c k => Br c (fun x => translate h (k x))
    end).
 (** Unfold lemma. *)

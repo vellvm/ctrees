@@ -1,25 +1,16 @@
-#[global] Set Warnings "-intuition-auto-with-star".
+#[export] Set Warnings "-warn-library-file-stdlib-vector".
 
 From Stdlib Require Import Fin.
 From Stdlib Require Export Program.Equality.
 From Coinduction Require Import all.
-From ITree Require Import Basics.Basics.
+From CTree Require Export coinduction_addon.
+       
+Abbreviation fin := Fin.t.
 
-Notation fin := Fin.t.
+(** [void] is a shorthand for [Empty_set]. *)
+Abbreviation void := Empty_set.
 
-Polymorphic Class MonadTrigger (E : Type -> Type) (M : Type -> Type) : Type :=
-  mtrigger : forall {X}, E X -> M X.
-
-Polymorphic Class MonadBr (B : Type -> Type) (M : Type -> Type) : Type :=
-  mbr : forall {X}, B X -> M X.
-
-Polymorphic Class MonadStep (M : Type -> Type) : Type :=
-  mstep : M unit.
-
-Polymorphic Class MonadStuck (M : Type -> Type) : Type :=
-  mstuck : forall X, M X.
-
-Notation rel X Y := (X -> Y -> Prop).
+Abbreviation rel X Y := (X -> Y -> Prop).
 
 Ltac invert :=
   match goal with
@@ -100,7 +91,7 @@ Ltac do_det :=
       clear RWTdet H'
   end.
 
-#[global] Notation inhabited X := { x: X | True}.
+(* #[global] Notation inhabited X := { x: X | True}. *)
 
 Definition sum_rel {A1 A2 B1 B2} Ra Rb : rel (A1 + B1) (A2 + B2) :=
   fun ab ab' =>
@@ -109,3 +100,24 @@ Definition sum_rel {A1 A2 B1 B2} Ra Rb : rel (A1 + B1) (A2 + B2) :=
     | inr b, inr b' => Rb b b'
     | _, _ => False
     end.
+
+Definition sum_pred {A B : Type} (PA : A -> Prop) (PB : B -> Prop) : A + B -> Prop :=
+  fun x => match x with | inl a => PA a | inr b => PB b end.
+Global Hint Unfold sum_pred : core.
+
+Ltac ex  :=  eexists.
+Ltac ex2 := do 2 eexists.
+Ltac ex3 := do 3 eexists.
+Ltac ex4 := do 4 eexists.
+Ltac split3 := split; [| split].
+Ltac split4 := split; [| split; [| split]].
+Ltac edestruct3 H := edestruct H as (? & ? & ?).
+Ltac edestruct4 H := edestruct H as (? & ? & ? & ?).
+Ltac edestruct5 H := edestruct H as (? & ? & ? & ? & ?).
+
+(* Simple inhabited class in the sytle of stdpp.
+   Long term to do: use stdpp
+ *)
+Class Inhabited (A : Type) : Type := populate { inhabitant : A }.
+Global Hint Mode Inhabited ! : typeclass_instances.
+Global Arguments populate {_} _ : assert.

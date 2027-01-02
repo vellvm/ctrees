@@ -1,30 +1,25 @@
-Unset Universe Checking.
 
 From Stdlib Require Import Classes.RelationPairs.
 
-From ExtLib Require Import
-     Structures.Functor
-     Structures.Monad.
-
-From ITree Require Import
-     Events.State
-     CategoryOps.
-Import Basics.Monads.
+From CTree.Utils Require Import Classes.
 
 From CTree Require Import
      CTree
      Fold
      FoldCTree
      Eq
-     Eq.Epsilon
+     Eq.Main.Epsilon
      Eq.IterFacts
-     Eq.SSimAlt
-     Eq.SBisimAlt
-     Misc.Pure.
+     Eq.Alt.SSim
+     Eq.Alt.SBisim
+     Eq.MainAltEquiv.TransEquiv
+     Eq.MainAltEquiv.SSimEquiv
+     Eq.MainAltEquiv.SBisimEquiv.
+Import CTree.Utils.Iteration.Monads.
 
 Import SBisimNotations.
-Import MonadNotation.
-Open Scope monad_scope.
+Import CTreeNotations.
+Open Scope ctree_scope.
 
 Set Implicit Arguments.
 
@@ -33,17 +28,17 @@ Arguments fequ : simpl never.
 
 #[global] Instance MonadBr_stateT {S M C} {MM : Monad M} {AM : MonadBr C M}:
   MonadBr C (stateT S M) :=
-  fun X c s => f <- mbr c;; ret (s,f).
+  fun X c s => Classes.bind (mbr c) (fun f => ret (s,f)).
 
 #[global] Instance MonadTrigger_stateT {E S M} {MM : Monad M} {MT: MonadTrigger E M} :
   MonadTrigger E (stateT S M) :=
-  fun _ e s => v <- mtrigger e;; ret (s, v).
+  fun _ e s => Classes.bind (mtrigger e) (fun v => ret (s,v)).
 
 #[global] Instance MonadStuck_stateT {S M} {MS: MonadStuck M} : MonadStuck (stateT S M) :=
   fun _ _ => @mstuck M _ _.
 
 #[global] Instance MonadStep_ctree {S M} {MM : Monad M} {MS : MonadStep M} : MonadStep (stateT S M) :=
-  fun s => _ <- mstep;; ret (s,tt).
+  fun s => Classes.bind mstep (fun _ => ret (s,tt)).
 
 Definition fold_state {E C M} S
   {FM : Functor M} {MM : Monad M} {IM : MonadIter M} {MV : MonadStuck M} {MS : MonadStep M}
@@ -61,7 +56,9 @@ Definition refine_state {E C M} S
   (g : C ~> stateT S M) :
   ctree E C ~> stateT S M := refine g.
 
-#[global] Typeclasses Opaque fold_state interp_state refine_state.
+(* [interp_state] and [refine_state] are [fold_state] at a given scheduler or
+   handler, and unfold during instance resolution: an instance on [fold_state]
+   or [interp] serves them as well. *)
 
 Section State.
   Variable (S : Type).
@@ -87,7 +84,7 @@ Section State.
 
   Definition run_state {E C}
     : ctree (stateE +' E) C ~> stateT S (ctree E C) :=
-    fold_state (case_ h_state pure_state) pure_state_choice.
+    fold_state (case_sum1 h_state pure_state) pure_state_choice.
 
 End State.
 
@@ -108,20 +105,20 @@ Section State.
           (g : C ~> stateT S (ctree F D)).
 
   (** Unfolding of [fold]. *)
-  Notation fold_state_ h g t s :=
+  Abbreviation fold_state_ h g t s :=
     (match observe t with
      | RetF r => Ret (s, r)
      | StuckF => Stuck
      | GuardF t => Guard (fold_state h g t s)
      | StepF t => Step (Guard (fold_state h g t s))
-     | VisF e k => bind (h _ e s) (fun xs => Guard (fold_state h g (k (snd xs)) (fst xs)))
-     | BrF c k => bind (g _ c s) (fun xs => Guard (fold_state h g (k (snd xs)) (fst xs)))
-     end)%function.
+     | VisF e k => h _ e s >>= fun xs => Guard (fold_state h g (k (snd xs)) (fst xs))
+     | BrF c k => g _ c s >>= fun xs => Guard (fold_state h g (k (snd xs)) (fst xs))
+     end)%function (h in scope function_scope, g in scope function_scope).
 
   Lemma unfold_fold_state (t : ctree E C R) (s : S) :
     fold_state h g t s ≅ fold_state_ h g t s.
   Proof.
-    unfold fold_state, fold, MonadIter_stateT0, iter, MonadIter_ctree, Basics.iter.
+    unfold fold_state, fold, MonadIter_stateT0, iter, MonadIter_ctree, Iteration.iter.
     rewrite unfold_iter at 1.
     cbn.
     rewrite bind_bind.
@@ -142,21 +139,43 @@ Section State.
       now cbn; rewrite ?bind_ret_l.
   Qed.
 
-  #[global] Instance equ_fold_state:
-    Proper (equ eq ==> eq ==> equ eq)
-           (fold_state h g (T := R)).
-  Proof.
-    unfold Proper, respectful.
-    coinduction r IH; intros * EQ1 * <-.
-    rewrite !unfold_fold_state.
-    step in EQ1; inv EQ1; auto.
-    - constructor; auto.
-    - constructor; step; constructor; auto.
-    - upto_bind_eq; intros [].
-      constructor; intros; auto.
-    - upto_bind_eq; intros [].
-      constructor; auto.
-  Qed.
+End State.
+
+Lemma fold_state_equ {S E F C D X} (R : relation X) (RS : relation (S * X))
+  (h h' : E ~> stateT S (ctree F D)) (g g' : C ~> stateT S (ctree F D)) :
+  (forall s x y, R x y -> RS (s, x) (s, y)) ->
+  (forall Z (e : E Z) s, h _ e s ≅ h' _ e s) ->
+  (forall Z (c : C Z) s, g _ c s ≅ g' _ c s) ->
+  forall t u s, equ R t u -> equ RS (fold_state h g t s) (fold_state h' g' u s).
+Proof.
+  intros HRS Hh Hg.
+  coinduction r IH; intros * EQ.
+  rewrite (unfold_fold_state h g), (unfold_fold_state h' g').
+  step in EQ; inv EQ.
+  - constructor; auto.
+  - constructor.
+  - constructor; auto.
+  - constructor; step; constructor; auto.
+  - upto_bind; [apply Hh | intros ? ? <-].
+    constructor; auto.
+  - upto_bind; [apply Hg | intros ? ? <-].
+    constructor; auto.
+Qed.
+
+#[global] Instance equ_fold_state {S E F C D X}
+  (h : E ~> stateT S (ctree F D)) (g : C ~> stateT S (ctree F D)) :
+  Proper (equ eq ==> eq ==> equ eq) (fold_state h g (T := X)).
+Proof.
+  intros t u EQ s ? <-. now apply (@fold_state_equ S E F C D X eq); intros; subst.
+Qed.
+
+Section State.
+
+  Variable (S : Type).
+  Context {E F C D : Type -> Type}
+          {R : Type}
+          (h : E ~> stateT S (ctree F D))
+          (g : C ~> stateT S (ctree F D)).
 
   Lemma fold_state_ret
         (s : S) (r : R) :
@@ -208,77 +227,29 @@ Section State.
   Qed.
 
   Lemma fold_state_trigger_sb (e : E R) (s : S)
-    : fold_state h g (CTree.trigger e) s ~ h e s.
+    : fold_state h g (CTree.trigger e) s ≃ h e s.
   Proof.
     unfold CTree.trigger. rewrite fold_state_vis.
     rewrite <- (bind_ret_r (h e s)) at 2.
     cbn.
     upto_bind_eq; intros [].
-    now rewrite sb_guard, fold_state_ret.
+    now rewrite sbisim_guard, fold_state_ret.
   Qed.
 
   (** Unfolding of [interp]. *)
-  Notation interp_state_ h t s :=
+  Abbreviation interp_state_ h t s :=
     (match observe t with
      | RetF r => Ret (s, r)
      | StuckF => Stuck
      | GuardF t => Guard (interp_state h t s)
      | StepF t => Step (Guard (interp_state h t s))
- 	   | VisF e k => bind (h _ e s) (fun xs => Guard (interp_state h (k (snd xs)) (fst xs)))
-	   | BrF c k => bind (mbr (M := stateT _ _) c s) (fun xs => Guard (interp_state h (k (snd xs)) (fst xs)))
-     end)%function.
+     | VisF e k => h _ e s >>= fun xs => Guard (interp_state h (k (snd xs)) (fst xs))
+     | BrF c k => mbr (M := stateT _ _) c s >>= fun xs => Guard (interp_state h (k (snd xs)) (fst xs))
+     end)%function (h in scope function_scope).
 
   Lemma unfold_interp_state `{C-<D} (t : ctree E C R) (s : S) :
     interp_state h t s ≅ interp_state_ h t s.
-  Proof.
-    unfold interp_state, interp, MonadIter_stateT0, fold, MonadIter_ctree, Basics.iter.
-    rewrite unfold_iter at 1.
-    cbn.
-    rewrite bind_bind.
-    destruct (observe t); cbn.
-    - now repeat (cbn; rewrite ?bind_ret_l).
-    - now rewrite bind_stuck.
-    - rewrite bind_map, bind_bind.
-      setoid_rewrite bind_step.
-      step; constructor.
-      rewrite ?bind_ret_l.
-      auto.
-    - now rewrite ?bind_ret_l; cbn.
-    - rewrite bind_map. cbn.
-      upto_bind_eq; intros [].
-      now cbn; rewrite ?bind_ret_l.
-    - rewrite bind_map. cbn.
-      upto_bind_eq; intros [].
-      now cbn; rewrite ?bind_ret_l.
-  Qed.
-
-  Lemma equ_interp_state `{C-<D} {Q}:
-    Proper (equ Q ==> eq ==> equ (eq * Q))
-           (interp_state (C := C) h (T := R)).
-  Proof.
-    unfold Proper, respectful.
-    coinduction r IH; intros * EQ1 * <-.
-    rewrite !unfold_interp_state.
-    step in EQ1; inv EQ1.
-    - constructor. split; auto.
-    - constructor.
-    - constructor; auto.
-    - constructor; step; constructor; auto.
-    - upto_bind_eq; intros [].
-      constructor; intros; auto.
-    - upto_bind_eq; intros [].
-      constructor; auto.
-  Qed.
-
-  #[global] Instance equ_eq_interp_state `{C-<D}:
-    Proper (equ eq ==> eq ==> equ eq)
-           (interp_state (C := C) h (T := R)).
-  Proof.
-    cbn. intros. subst.
-    eapply (equ_leq (eq * eq)%signature).
-    { intros [] [] []. now f_equal. }
-    now apply equ_interp_state.
-  Qed.
+  Proof. exact (unfold_fold_state h (fun _ c => mbr c) t s). Qed.
 
   Lemma interp_state_ret `{C-<D}
         (s : S) (r : R) :
@@ -341,54 +312,23 @@ Section State.
   Qed.
 
   (** Unfolding of [refine]. *)
-  Notation refine_state_ g t s :=
+  Abbreviation refine_state_ g t s :=
     (match observe t with
      | RetF r => Ret (s, r)
      | StuckF => Stuck
      | GuardF t => Guard (refine_state g t s)
      | StepF t => Step (Guard (refine_state g t s))
- 	   | VisF e k => bind (mtrigger e) (fun x => Guard (refine_state g (k x) s))
-	   | BrF c k => bind (g _ c s) (fun xs => Guard (refine_state g (k (snd xs)) (fst xs)))
-     end)%function.
+     | VisF e k => mtrigger e >>= fun x => Guard (refine_state g (k x) s)
+     | BrF c k => g _ c s >>= fun xs => Guard (refine_state g (k (snd xs)) (fst xs))
+     end)%function (g in scope function_scope).
 
   Lemma unfold_refine_state `{E-<F} (t : ctree E C R) (s : S) :
     refine_state g t s ≅ refine_state_ g t s.
   Proof.
-    unfold refine_state, refine, MonadIter_stateT0, fold, MonadIter_ctree, Basics.iter.
-    rewrite unfold_iter at 1.
-    cbn.
-    rewrite !bind_bind.
-    destruct (observe t); cbn.
-    - now repeat (cbn; rewrite ?bind_ret_l).
-    - now rewrite bind_stuck.
-    - rewrite bind_map, bind_bind.
-      setoid_rewrite bind_step.
-      step; constructor.
-      rewrite ?bind_ret_l.
-      auto.
-    - now rewrite ?bind_ret_l; cbn.
-    - rewrite bind_map, bind_bind.
-      upto_bind_eq; intros ?.
-      now cbn; rewrite ?bind_ret_l.
-    - rewrite bind_map. cbn.
-      upto_bind_eq; intros [].
-      now cbn; rewrite ?bind_ret_l.
-  Qed.
-
-  #[global] Instance equ_refine_state `{E-<F}:
-    Proper (equ eq ==> eq ==> equ eq)
-           (refine_state (E := E) g (T := R)).
-  Proof.
-    unfold Proper, respectful.
-    coinduction r IH; intros * EQ1 * <-.
-    rewrite !unfold_refine_state.
-    step in EQ1; inv EQ1; auto.
-    - constructor; auto.
-    - constructor; step; constructor; auto.
-    - upto_bind_eq; intros ?.
-      constructor; intros; auto.
-    - upto_bind_eq; intros ?.
-      constructor; auto.
+    etransitivity; [exact (unfold_fold_state (fun _ e => mtrigger e) g t s) |].
+    destruct (observe t); try reflexivity. cbn.
+    rewrite bind_bind. upto_bind_eq; intros ?.
+    now rewrite bind_ret_l.
   Qed.
 
   Lemma refine_state_ret `{E-<F}
@@ -559,70 +499,43 @@ End InterpState.
 
 Theorem ssim_interp_state_h {E F1 F2 C D1 D2 X St St'}
   `{HC1 : C -< D1} `{HC2 : C -< D2}
-  (Ldest : rel (@label F1) (@label F2)) (Rs : rel St St') :
+  (L : lrel F1 F2 (St * X) (St' * X)) (Rs : rel St St') :
   forall (h : E ~> stateT St (ctree F1 D1)) (h' : E ~> Monads.stateT St' (ctree F2 D2)),
-  (Ldest τ τ /\
-    forall (x : X) (st : St) (st' : St'),
-    Rs st st' ->
-    Ldest (val (st, x)) (val (st', x))) ->
+  (forall (x : X) (st : St) (st' : St'), Rs st st' -> RR L (st, x) (st', x)) ->
   (forall {Z} (e : E Z) st st',
     Rs st st' ->
-    h _ e st (≲update_val_rel Ldest (fun '(s, z) '(s', z') => Rs s s' /\ @eq Z z z')) h' _ e st') ->
+    h _ e st (≲upd_rel L (fun '(s, z) '(s', z') => Rs s s' /\ @eq Z z z')) h' _ e st') ->
   forall (t : ctree E C X) st0 st'0,
   Rs st0 st'0 ->
-  interp_state h t st0 (≲Ldest) interp_state h' t st'0.
+  interp_state h t st0 (≲L) interp_state h' t st'0.
 Proof.
-  intros * HL Hh * ST *.
-  unfold interp_state, interp, fold, Basics.iter, MonadIter_stateT0, Basics.iter, MonadIter_ctree.
+  intros * HL Hh * ST.
+  unfold interp_state, interp, fold, Iteration.iter, MonadIter_stateT0, Iteration.iter, MonadIter_ctree.
   eapply ssim_iter with
     (Ra := fun '(st, t) '(st', t') => Rs st st' /\ t ≅ t')
-    (Rb := fun b b' => Ldest (val b) (val b')).
-  2, 4: auto. 1: red; reflexivity.
-  clear st0 st'0 ST t.
-  cbn. intros [st t] [st' t'] [ST EQ]. cbn.
+    (Rb := fun b b' => L (val b) (val b')).
+  2: auto. 1: reflexivity. 2: split; [assumption | reflexivity].
+  clear t st0 st'0 ST.
+  intros [st t] [st' t'] [ST EQ]. cbn.
   setoid_rewrite ctree_eta in EQ.
   destruct (observe t) eqn:?, (observe t') eqn:?; inv_equ.
-  - rewrite !bind_ret_l. apply ssim_ret. constructor. cbn. now apply HL.
-  - rewrite bind_stuck; apply Stuck_ssim.
-  - rewrite ?map_bind, ?bind_bind; setoid_rewrite bind_step.
-    apply step_ssim_step.
-    + repeat (rewrite ?bind_ret_l; rewrite ?map_ret).
-      cbn. apply ssim_ret. constructor; cbn; split; auto.
-    + constructor; easy.
-  - rewrite ?bind_ret_l; cbn.
-    apply ssim_ret; constructor; cbn; auto.
+  - rewrite !bind_ret_l. apply ssim_ret. cbn. constructor. now apply HL.
+  - cbn. rewrite !bind_stuck. apply ssim_stuck.
+  - rewrite ?map_bind, ?bind_bind. setoid_rewrite bind_step. apply ssim_step.
+    rewrite !bind_ret_l, !map_ret, !bind_ret_l. apply ssim_ret. cbn. split; auto.
+  - rewrite !bind_ret_l. apply ssim_ret. cbn. split; auto.
   - rewrite !bind_map.
-    eapply ssim_clo_bind_gen with (R0 := fun '(st, t) '(st', t') => Rs st st' /\ t = t').
-    + red. reflexivity.
-    + eapply weq_ssim. apply update_val_rel_update_val_rel. now apply Hh.
-    + cbn. intros [] [] [? <-]. apply ssim_ret. constructor; cbn; auto.
-  - rewrite !bind_map, !bind_bind. setoid_rewrite bind_branch.
-    cbn.
+    eapply ssim_bind_gen with (SS := fun '(st, z) '(st', z') => Rs st st' /\ z = z').
+    + now apply Hh.
+    + intros [] [] [? <-]. apply ssim_ret. cbn. auto.
+  - rewrite !bind_map, !bind_bind. setoid_rewrite bind_branch. cbn.
     apply ssim_br_id; intros ?; rewrite ?bind_ret_l.
-    apply ssim_ret; constructor; cbn; auto.
+    apply ssim_ret. cbn. auto.
 Qed.
 
 Definition lift_handler {E F B} (h : E ~> ctree F B) : E ~> Monads.stateT unit (ctree F B) :=
   fun _ e s => CTree.map (fun x => (tt, x)) (h _ e).
 
-Lemma is_simple_lift_handler {E F B} (h : E ~> ctree F B) :
-  (forall Y (e : E Y), is_simple (h _ e)) ->
-  forall Y (e : E Y) st, is_simple (lift_handler h _ e st).
-Proof.
-  intros.
-  specialize (H Y e). red. destruct H; [left | right]; intros.
-  - unfold lift_handler, CTree.map in H0.
-    apply trans_bind_inv in H0 as ?. destruct H1 as [(? & ? & ? & ?) | (? & ? & ?)].
-    + subs. now apply H in H2.
-    + inv_trans. now subst.
-  - unfold lift_handler, CTree.map in H0.
-    apply trans_bind_inv in H0 as ?. destruct H1 as [(? & ? & ? & ?) | (? & ? & ?)].
-    + apply H in H2 as []. exists (tt, x0). subs.
-      eapply epsilon_det_bind with (k := fun x => Ret (tt, x)) in H2.
-      rewrite bind_ret_l in H2. apply H2.
-    + apply H in H1 as [].
-      inversion H1; inv_equ.
-Qed.
 
 (* Results on interp_state can be transported to interp using interp_lift_handler. *)
 
@@ -656,29 +569,26 @@ Qed.
 
 Theorem ssim_interp_h {E F1 F2 C D1 D2 X}
   `{HC1 : C -< D1} `{HC2 : C -< D2}
-  (Ldest : rel (@label F1) (@label F2)) :
+  (L : lrel F1 F2 X X) :
   forall (h : E ~> ctree F1 D1) (h' : E ~> ctree F2 D2),
-  (Ldest τ τ /\ forall (x : X), Ldest (val x) (val x)) ->
-  (forall {Z} (e : E Z), h _ e (≲update_val_rel Ldest (@eq Z)) h' _ e) ->
+  (forall (x : X), RR L x x) ->
+  (forall {Z} (e : E Z), h _ e (≲upd_rel L (@eq Z)) h' _ e) ->
   forall (t : ctree E C X),
-  interp h t (≲Ldest) interp h' t.
+  interp h t (≲L) interp h' t.
 Proof.
-  intros.
+  intros h h' HL Hh t.
   rewrite !interp_lift_handler.
-  unfold CTree.map. eapply ssim_clo_bind with (R0 := eq).
-  2: { intros [] ? <-. apply ssim_ret. apply H. }
-  eapply ssim_interp_state_h.
+  unfold CTree.map.
+  eapply ssim_bind_gen with (SS := fun (a b : unit * X) => snd a = snd b).
+  2: { intros [] [] ?; cbn in *; subst. apply ssim_ret. apply HL. }
+  eapply ssim_interp_state_h with (Rs := eq).
   3: reflexivity.
-  - split. { constructor; etrans. apply H. }
-    intros ??? <-. now constructor.
-  - intros ???? <-.
-    eapply weq_ssim. apply update_val_rel_update_val_rel.
+  - intros. cbn. reflexivity.
+  - intros Z e [] [] _.
     unfold lift_handler, CTree.map.
-    eapply ssim_clo_bind. {
-      eapply weq_ssim. apply update_val_rel_update_val_rel.
-      apply H0.
-    }
-    intros ?? <-. apply ssim_ret. now constructor.
+    eapply ssim_bind_gen with (SS := eq).
+    + apply Hh.
+    + intros ? ? <-. apply ssim_ret. cbn. auto.
 Qed.
 
 Lemma trans_val_interp_state {E F B C X St}
@@ -688,10 +598,10 @@ Lemma trans_val_interp_state {E F B C X St}
   trans (val v) t u ->
   trans (val (st, v)) (interp_state h t st) Stuck.
 Proof.
-  cbn. intros.
-  apply trans_val_epsilon in H as []. subs.
-  eapply epsilon_interp_state in H.
-  eapply epsilon_trans; [apply H |].
+  intros t u v st TR.
+  apply trans_val_epsilon in TR.
+  eapply epsilon_interp_state with (h := h) (s := st) in TR.
+  eapply epsilon_trans; [apply TR |].
   rewrite interp_state_ret. etrans.
 Qed.
 
@@ -710,331 +620,376 @@ Proof.
   rewrite H0. etrans.
 Qed.
 
-Lemma trans_obs_interp_state_step {E F B C X Y St}
-  `{HasB: B -< C}
+Lemma trans_ask_interp_state {E F B C X Y St} `{HasB: B -< C}
   (h : E ~> stateT St (ctree F C)) :
-  forall (t u : ctree E B X) st st' u' (e : E Y) x l,
-  trans (obs e x) t u ->
-  trans l (h _ e st) u' ->
-  ~ is_val l ->
-  epsilon_det u' (Ret (st', x)) ->
-  trans l (interp_state h t st) (u';; Guard (interp_state h u st')).
+  forall (t : ctree E B X) (k : Y -> ctree E B X) (e : E Y) st,
+  trans (ask e) t (β e k) ->
+  epsilon (interp_state h t st)
+    (sx <- h _ e st;; Guard (interp_state h (k (snd sx)) (fst sx))).
 Proof.
-  cbn. intros.
-  apply trans_obs_epsilon in H as (? & ? & ?).
-  setoid_rewrite H3. clear H3.
-  eapply epsilon_interp_state with (h := h) in H.
-  rewrite interp_state_vis in H.
-  eapply epsilon_trans. apply H.
-  epose proof (epsilon_det_bind_ret_l_equ u' (fun sx => Guard (interp_state h (x0 (snd sx)) (fst sx))) (st', x) H2).
-  rewrite <- H3; auto.
-  apply trans_bind_l; auto.
-Qed.
-
-Lemma trans_obs_interp_state_pure {E F B C X Y St}
-  `{HasB: B -< C}
-  (h : E ~> stateT St (ctree F C)) :
-  forall (t u : ctree E B X) st st' (e : E Y) x,
-  trans (obs e x) t u ->
-  trans (val (st', x)) (h _ e st) Stuck ->
-  epsilon (interp_state h t st) (Guard (interp_state h u st')).
-Proof.
-  cbn. intros t u st st' e x TR TRh.
-  apply trans_obs_epsilon in TR as (k & EPS & ?). subs.
-  eapply epsilon_interp_state with (h := h) in EPS.
+  intros t k e st TR.
+  apply trans_ask_epsilon in TR as (k' & EPS & EQ).
+  eapply epsilon_interp_state with (h := h) (s := st) in EPS.
   rewrite interp_state_vis in EPS.
-  apply trans_val_epsilon in TRh as [EPSh _].
-  eapply epsilon_bind_ret in EPSh.
-  apply (epsilon_transitive _ _ _ EPS EPSh).
+  dependent destruction EQ.
+  setoid_rewrite EQ. exact EPS.
 Qed.
 
-(* Direct proof that interp_state preserves ssim. *)
+(** * Interpretation preserves strong similarity and bisimilarity
 
-(* Import SSim'Notations. *)
+    Theorem 1 of the JFP paper (https://hal.science/hal-05154458), here for
+    every handler:
+    - [interp_ssim_eq] and [interp_sbisim_eq] for handlers into [ctree F C];
+    - [interp_state_ssim_pointwise] and [interp_state_sbisim_pointwise] for
+      handlers into [stateT St (ctree F C)].
 
+    The paper requires quasi-pure handlers because its [Vis] nodes ask and
+    answer in one step.  The two trees of its Figure 23 are then bisimilar, but
+    a handler that steps before it asks tells them apart.  With separate [ask]
+    and [rcv] steps they are not bisimilar in the first place: see
+    [P_not_sbisim_Q] in [Eq/ObsvsAskRcv.v].
 
-  Lemma ss_step_l_inv {E C X F D Y L R} :
-    forall (t : ctree E C X) (u : ctree F D Y),
-    ss L R (Step t) u ->
-    exists l' u', trans l' u u' /\ R t u' /\ L τ l'.
-  Proof.
-    intros. apply H; etrans.
-  Qed.
+    Everything follows from [interp_state_ssim] and [interp_state_sbisim],
+    which also relate trees with different return types.  For a stateful [h],
+    the [eq ==>] instances are for [rewrite] under [interp h t s] and
+    [interp_state h t s], the pointwise ones under [interp h t]. *)
 
-  Lemma ssim_step_l_inv {E C X F D Y L} :
-    forall (t : ctree E C X) (u : ctree F D Y),
-    ssim L (Step t) u ->
-    exists l' u', trans l' u u' /\ ssim L t u' /\ L τ l'.
-  Proof.
-    intros. step in H.
-    now apply ss_step_l_inv in H.
-  Qed.
-
-#[global] Instance interp_state_ssim {E F B C X St} {R : relation X}
-  `{HasB: B -< C} :
-  forall (h : E ~> stateT St (ctree F C)) (Hh : forall X e st, is_simple (h X e st)),
-  Proper (ssim (lift_val_rel R) ==> eq ==> ssim (lift_val_rel (@eq St * R)%signature))
-    (interp_state (C := B) h (T := X)).
+Lemma interp_state_ssim {E F B C X Y St} `{HasB: B -< C}
+  (h : E ~> stateT St (ctree F C)) (R : rel X Y) (RS : rel (St * X) (St * Y))
+  (HRS : forall s x y, R x y -> RS (s, x) (s, y)) :
+  forall (t : ctree E B X) (u : ctree E B Y) s,
+  ssimT (Lvrel R) t u ->
+  ssimT (Lvrel RS) (interp_state h t s) (interp_state h u s).
 Proof.
-  intros h Hh t u SIM st st' <-.
-  rewrite ssim_ssim'.
-  revert t u st SIM.
-  red. coinduction CR CH. intros.
-  rewrite unfold_interp_state.
-  setoid_rewrite ctree_eta at 1 in SIM. destruct (observe t) eqn:?.
-  - (* Ret *)
-    apply ssim_ret_l_inv in SIM as (? & ? & ? & ?).
-    apply update_val_rel_val_l in H0 as ?. destruct H1 as (? & -> & VAL).
-    eapply trans_val_interp_state in H.
-    apply ss_sst'.
-    eapply step_ss_ret_l_gen; eauto.
-    apply ss'_stuck.
-    typeclasses eauto.
-    left. split; auto.
+  intros t u s SIM. unfold ssimT in *. apply ssim_ssim'.
+  revert t u s SIM. unfold ssim'. coinduction RR CH. intros t u s SIM.
+  rewrite unfold_interp_state at 1.
+  setoid_rewrite ctree_eta at 1 in SIM.
+  destruct (observe t) eqn:Heqt.
+  - apply ssim_ret_l_inv in SIM as (r' & u' & TR & HR).
+    apply trans_val_epsilon in TR.
+    eapply epsilon_interp_state with (h := h) (s := s) in TR.
+    eapply ss'_epsilon_r_old; [exact TR |].
+    rewrite interp_state_ret. apply step_ss'_ret.
+    + apply (b_chain RR). apply step_ss'_stuck.
+    + constructor. cbn. now apply HRS. 
   - apply ss'_stuck.
-  - apply step_ss'_step_l.
-    apply ssim_step_l_inv in SIM as (? & u' & TR & SIM & VAL).
-    apply update_val_rel_nonval_l in VAL as (_ & <-); etrans.
-    exists τ, (Guard (interp_state h u' st)).
-    ssplit.
-    * now apply trans_τ_interp_state.
-    * step. apply step_ss'_guard. apply CH. apply SIM.
-    * constructor; etrans.
-  - apply step_ss'_guard_l.
-    apply ssim_guard_l_inv in SIM.
-    apply CH; auto.
-  - (* Vis *)
-    specialize (Hh _ e st). destruct Hh as [Hh | Hh].
-    + (* pure handler *)
-      assert (equ eq (interp_state h u st) (Ret tt;; interp_state h u st)) by
-        now setoid_rewrite bind_ret_l. rewrite H. clear H.
-      eapply SSimAlt.bind_chain_gen with (R0 := (fun sx _ => trans (val sx) (h X0 e st) Stuck)).
-      apply update_val_rel_correct.
-      {
-        step. cbn. fold_ssim. intros l t' TR.
-        apply Hh in TR as VAL.
-        eapply wf_val_is_val_inv in VAL; etrans. destruct VAL as [? ->].
-        apply trans_val_inv in TR as ?. exists (val tt), Stuck. subs.
-        split; etrans. split.
-        - apply is_stuck_ssim. apply Stuck_is_stuck.
-        - now apply update_Val.
-      }
-      intros [st' x] _ TRh.
-      simple eapply ssim_vis_l_inv in SIM.
-      destruct SIM as (l & u' & TR & SIM & VAL).
-      apply update_val_rel_nonval_l in VAL; etrans. destruct VAL as (_ & <-).
-      eapply epsilon_ctx_r_sst'; cbn; red.
-      eexists. split.
-      * eapply trans_obs_interp_state_pure; eauto.
-      * unshelve eapply step_ss'_guard.
-        apply equ_clos_sst'_ctx.
-        apply CH. apply SIM.
-    + (* handler that takes exactly one transition *)
-      apply ss_sst'.
-      Arguments ss' : simpl never.
-      cbn. intros l t' TR.
-      apply trans_bind_inv in TR as [(VAL & th & TRh & EQ) | (x & TRh & TR)].
-      2: {
-        apply Hh in TRh as []. inversion H; subst; inv_equ.
-      }
-      apply Hh in TRh as ?. destruct H as [[st' x] EPS].
-      simple eapply ssim_vis_l_inv in SIM.
-      destruct SIM as (l' & u' & TR & SIM & VAL').
-      apply update_val_rel_nonval_l in VAL'; etrans. destruct VAL' as (? & <-).
-      exists l, (th;; Guard (interp_state h u' st')). subs.
-      split; [| split; auto].
-      * cbn. apply (trans_obs_interp_state_step h st TR); eauto.
-      * cbn. rewrite epsilon_det_bind_ret_l_equ with (x := (st', x)); auto.
-        cbn.
-        eapply SSimAlt.bind_chain_gen with (R0 := eq).
-        apply update_val_rel_correct.
-        eapply Lequiv_ssim. unfold lift_val_rel.
-          rewrite update_val_rel_update_val_rel. rewrite update_val_rel_eq. reflexivity. reflexivity.
-          intros [] ? <-.
-          cbn.
-          unshelve eapply step_ss'_guard.
-          apply equ_clos_sst'_ctx.
-          eauto.
-      * constructor; auto.
-  - (* Br *)
-    unfold MonadBr_stateT, mbr, MonadBr_ctree. cbn. rewrite bind_bind, bind_branch.
-    unshelve eapply step_ss'_br_l.
-    apply equ_clos_sst'_ctx.
-    intros.
-    eapply ssim_br_l_inv in SIM.
-    step. rewrite bind_ret_l. apply step_ss'_guard_l.
-    apply CH. apply SIM.
+  - apply ssim_step_l_inv in SIM as (u2 & TR & SIM).
+    destruct u2 as [u2 | Z e' k'];
+      [| exfalso; remember (Main.Trans.Passive e' k') as p; remember τ as l;
+         induction TR; subst; try discriminate; eauto].
+    apply trans_τ_epsilon in TR as (u3 & EPS & EQ).
+    eapply epsilon_interp_state with (h := h) (s := s) in EPS.
+    eapply ss'_epsilon_r_old; [exact EPS |].
+    rewrite interp_state_step.
+    apply step_ss'_step; [constructor |].
+    apply (b_chain RR). apply step_ss'_guard. apply CH. now rewrite <- EQ.
+  - apply step_ss'_guard_l. apply CH. now apply ssim_guard_l_inv.
+  - apply ssim_vis_l_inv in SIM as (Z' & f & k' & TR & HA & HK).
+    cbn in HA. dependent destruction HA.
+    apply trans_ask_epsilon in TR as (k'' & EPS & SEQ).
+    dependent destruction SEQ.
+    eapply epsilon_interp_state with (h := h) (s := s) in EPS.
+    eapply ss'_epsilon_r_old; [exact EPS |].
+    rewrite interp_state_vis.
+    refine (Alt.SSim.bind_chain_gen _ (R := chain_b RR) _ _ _ _ eq _ _).
+    + change (Alt.Trans.upd_rel (lift_L (Lvrel RS)) eq) with (lift_L (@Leq F (St * X0))). 
+      apply (@Reflexive_ss'_chain F C (St * X0) (lift_L Leq) lift_L_Leq_reflexiveL (chain_b RR)).
+    + intros [st z] ? <-. cbn. apply step_ss'_guard.
+      destruct (HK z) as (y & SIM' & HR). cbn in HR. dependent destruction HR.
+      apply CH. now rewrite <- EQ.
+  - unfold MonadBr_stateT, mbr, MonadBr_ctree. cbn.
+    rewrite bind_bind, bind_branch.
+    apply step_ss'_br_l. intros x. rewrite bind_ret_l.
+    apply (b_chain RR). apply step_ss'_guard_l. apply CH.
+    eapply ssim_br_l_inv in SIM. apply SIM.
 Qed.
 
-#[global] Instance interp_state_ssim_eq {E F B C X St}
-  `{HasB: B -< C} :
-  forall (h : E ~> stateT St (ctree F C)) (Hh : forall X e st, is_simple (h X e st)),
-  Proper (ssim eq ==> eq ==> ssim eq) (interp_state (C := B) h (T := X)).
+#[global] Instance interp_state_ssim_eq {E F B C X St} `{HasB: B -< C} :
+  forall (h : E ~> stateT St (ctree F C)),
+  Proper (ssimT Leq ==> eq ==> ssimT Leq) (interp (B := B) h (T := X)).
 Proof.
-  intros h Hh t u SIM st st' <-.
-  eapply Lequiv_ssim with (x := lift_val_rel (@eq St * @eq X)%signature).
-  eassert (weq (@eq St * @eq X)%signature eq).
-  { cbn. unfold RelCompFun. intros [] []; cbn. split; [intros [] | intros [=]]; subst; auto. }
-  unfold lift_val_rel. rewrite H; auto. apply update_val_rel_eq.
-  eapply interp_state_ssim; auto.
-  eapply Lequiv_ssim. symmetry. apply update_val_rel_eq. apply SIM.
+  intros h t u SIM s ? <-.
+  apply (interp_state_ssim h (R := eq)); [now intros; subst | exact SIM].
 Qed.
 
 (* The proof that interp preserves ssim reuses the interp_state proof. *)
 
 #[global] Instance interp_ssim_eq {E F B C X} `{HasB: B -< C} :
-  forall (h : E ~> ctree F C) (Hh : forall X e, is_simple (h X e)),
-  Proper (ssim eq ==> ssim eq) (interp (B := B) h (T := X)).
+  forall (h : E ~> ctree F C),
+  Proper (ssimT Leq ==> ssimT Leq) (interp (B := B) h (T := X)).
 Proof.
-  intros. cbn. intros.
+  intros h t u SIM.
   rewrite !interp_lift_handler.
-  unfold CTree.map. apply ssim_clo_bind_eq.
-  refine (interp_state_ssim_eq _ _ _ _); auto.
-  reflexivity.
+  unfold CTree.map. eapply ssim_bind_gen with (SS := eq).
+  - change (upd_rel Leq eq) with (@Leq F (unit * X)). apply interp_state_ssim_eq; auto.
+  - intros [] ? <-. apply ssim_ret. reflexivity.
+Qed.
+
+#[global] Instance interp_state_ssim_pointwise {E F B C X St} `{HasB: B -< C} :
+  forall (h : E ~> stateT St (ctree F C)),
+  Proper (ssimT Leq ==> pointwise_relation St (ssimT Leq)) (interp (B := B) h (T := X)).
+Proof.
+  intros h t u SIM st. now apply interp_state_ssim_eq.
 Qed.
 
 (* Direct proof that interp_state preserves sbisim. *)
 
 Arguments sb' : simpl never.
 
-Lemma interp_state_sbisim_aux {E F B C X St}
-  {R : relation X} {SYM : Symmetric R} `{HasB: B -< C} :
-  forall (h : E ~> stateT St (ctree F C)) (Hh : forall X e st, is_simple (h X e st))
-  (t u : ctree E B X) st,
-  ss (lift_val_rel R) (sbisim (lift_val_rel R)) t u ->
-  gfp (sb' (lift_val_rel (@eq St * R)%signature)) true
-    (interp_state h t st) (interp_state h u st).
+(* The two directions of the game are the same up to flipping the relations. *)
+Lemma interp_state_sbisim_sides {E F B C St} `{HasB: B -< C}
+  (h : E ~> stateT St (ctree F C)) (c : Chain (@sb' F F C C)) :
+  (forall X Y (R : rel X Y) (RS : rel (St * X) (St * Y)),
+    (forall s x y, R x y -> RS (s, x) (s, y)) ->
+    forall (t : ctree E B X) (u : ctree E B Y) s,
+    ss (Lvrel R) (sbisim (Lvrel R)) t u ->
+    elem c true _ _ (lift_L (Lvrel RS))
+      (Alt.Trans.Active (interp_state h t s)) (Alt.Trans.Active (interp_state h u s))) ->
+  forall X Y (R : rel X Y) (RS : rel (St * X) (St * Y)),
+  (forall s x y, R x y -> RS (s, x) (s, y)) ->
+  forall (t : ctree E B X) (u : ctree E B Y) s,
+  sbisim (Lvrel R) t u ->
+  forall side, elem c side _ _ (lift_L (Lvrel RS))
+    (Alt.Trans.Active (interp_state h t s)) (Alt.Trans.Active (interp_state h u s)).
 Proof.
-  intros h Hh. coinduction CR CH. intros t u st SIM.
-  rewrite unfold_interp_state.
-  setoid_rewrite ctree_eta at 1 in SIM. destruct (observe t) eqn:?.
-  - (* Ret *)
-    apply ss_ret_l_inv in SIM as (? & ? & ? & ? & ?).
-    apply update_val_rel_val_l in H1 as ?. destruct H2 as (? & -> & VAL).
-    eapply trans_val_interp_state in H.
-    apply sb'_true_ss'. eapply step_ss'_ret_l; eauto.
-    intros. step. split; intros; apply ss'_stuck.
-    constructor. auto.
+  intros H X Y R RS HRS t u s SIM [|].
+  - apply (H _ _ R RS HRS). step in SIM. apply SIM.
+  - apply (proj1 (sb'_chain_flip false _ _ _)). cbn [negb].
+    eapply lequiv_sb'_chain; [symmetry; apply flipL_lift_L_Lvrel |].
+    apply (H _ _ (flip R) (flip RS)); [intros s' x y HR; exact (HRS s' y x HR) |].
+    apply sbisim_Lvrel_flip in SIM. step in SIM. apply SIM.
+Qed.
+
+Lemma interp_state_sbisim_aux {E F B C St} `{HasB: B -< C}
+  (h : E ~> stateT St (ctree F C)) :
+  forall X Y (R : rel X Y) (RS : rel (St * X) (St * Y)),
+  (forall s x y, R x y -> RS (s, x) (s, y)) ->
+  forall (t : ctree E B X) (u : ctree E B Y) s,
+  ss (Lvrel R) (sbisim (Lvrel R)) t u ->
+  gfp (@sb' F F C C) true _ _ (lift_L (Lvrel RS))
+    (Alt.Trans.Active (interp_state h t s)) (Alt.Trans.Active (interp_state h u s)).
+Proof.
+  coinduction RR CH.
+  pose proof (interp_state_sbisim_sides h RR CH) as BOTH.
+  intros X Y R RS HRS t u s SIM.
+  rewrite unfold_interp_state at 1.
+  setoid_rewrite ctree_eta at 1 in SIM.
+  destruct (observe t) eqn:Heqt.
+  - edestruct SIM as (l' & u' & TR & _ & HL); [etrans |]. cbn in HL. dependent destruction HL.
+    apply trans_val_epsilon in TR. eapply epsilon_interp_state with (h := h) (s := s) in TR.
+    apply sb'_true_ss'. eapply ss'_epsilon_r_old; [exact TR |].
+    rewrite interp_state_ret. apply step_ss'_ret.
+    + intros side. apply (b_chain RR). apply sb'_stuck.
+    + constructor. cbn. now apply HRS.
   - apply sb'_true_stuck.
-  - apply step_sb'_true_step_l.
-    simple eapply ss_step_l_inv in SIM as (? & u' & TR & SIM & ?).
-    apply update_val_rel_nonval_l in H as [_ <-]; etrans.
-    exists τ; eexists.
-    ssplit.
-    * apply trans_τ_interp_state; eauto.
-    * intros. step.
-      apply split_st'.
-      split; apply step_sb'_guard; apply CH; step in SIM.
-      apply SIM. symmetry in SIM. apply SIM.
-    * now right.
-  - apply step_sb'_true_guard_l.
-    apply CH.
-    now eapply ss_guard_l_inv.
-  - (* Vis *)
-    specialize (Hh _ e st). destruct Hh as [Hh | Hh].
-    + (* pure handler *)
-      eapply pure_bind_ctx3_l_sbisim' with
-        (P := fun x => trans (val x) (h X0 e st) Stuck).
-      cbn. split; auto.
-      red. eexists _, _. split; [reflexivity |]. split. {
-        intros ?? TRh. apply Hh in TRh as ?.
-        eapply wf_val_is_val_inv in H. destruct H as (v & ?).
-        2: eapply wf_val_trans; eassumption.
-        subst. exists v. split; auto. apply trans_val_inv in TRh as ?. now subs.
-      }
-      intros [] ?. cbn.
-      cbn in SIM. specialize (SIM (obs e x) (k x) ltac:(etrans)).
-      destruct SIM as (? & ? & ? & ? & ?).
-      apply update_val_rel_nonval_l in H2 as ?; etrans. destruct H3 as (_ & <-).
-      eapply epsilon_ctx3_r_sbisim'. cbn. split; auto. red.
-      eexists. split.
-      * eapply trans_obs_interp_state_pure; eauto.
-      * unshelve eapply step_sb'_guard.
-        apply equ_clos_st'_ctx.
-        apply CH. step in H1. apply H1.
-    + (* handler that takes exactly one transition *)
-      apply ss_st'_l. split; auto.
-      cbn -[RelProd]. intros l t' TR.
-      apply trans_bind_inv in TR as [(VAL & th & TRh & EQ) | (x & TRh & TR)].
-      2: {
-        apply Hh in TRh as []. inversion H; subst; inv_equ.
-      }
-      apply Hh in TRh as ?. destruct H as [[st' x] EPS].
-      simple eapply ss_vis_l_inv in SIM.
-      destruct SIM as (l' & u' & TR & SIM & ?).
-      apply update_val_rel_nonval_l in H as [_ <-]; etrans.
-      exists l, (th;; Guard (interp_state h u' st')). setoid_rewrite EQ. clear t' EQ.
-      split; [| split; auto].
-      * cbn. apply (trans_obs_interp_state_step h st TR); auto. apply EPS.
-      * intros. cbn -[RelProd]. rewrite epsilon_det_bind_ret_l_equ with (x := (st', x)); [| assumption].
-        eapply sbt'_clo_bind. {
-          instantiate (1 := eq). revert side. apply sbisim_sbisim'.
-          eapply Lequiv_sbisim. unfold lift_val_rel.
-          rewrite update_val_rel_update_val_rel. rewrite update_val_rel_eq. reflexivity.
-          reflexivity.
-        }
-        intros [] ? <-.
-        eapply split_st'.
-        split. apply step_sb'_guard. apply CH. step in SIM. apply SIM.
-        apply step_sb'_guard. apply CH. symmetry in SIM. step in SIM. apply SIM.
-      * right; auto.
-  - (* Br *)
-    unfold MonadBr_stateT, mbr, MonadBr_ctree. cbn -[RelProd]. rewrite bind_bind, bind_branch.
-    apply step_sb'_true_br_l.
-    intros.
-    eapply ss_br_l_inv in SIM.
-    step. rewrite bind_ret_l.
-    apply step_sb'_true_guard_l.
-    cbn. apply CH. apply SIM.
-  Unshelve.
-  { cbn. intros.
-    eapply equ_clos_st'_goal.
-    reflexivity.
-    symmetry; apply H2.
-    symmetry; apply H3.
-    auto.
-  }
+  - edestruct SIM as (l' & u2 & TR & SIM' & HL); [etrans |]. cbn in HL. dependent destruction HL.
+    destruct u2 as [u2 | Z e' k'];
+      [| exfalso; clear - TR; remember (Main.Trans.Passive e' k') as p; remember τ as l;
+         induction TR; subst; try discriminate; eauto].
+    apply trans_τ_epsilon in TR as (u3 & EPS & EQ).
+    eapply epsilon_interp_state with (h := h) (s := s) in EPS.
+    apply sb'_true_ss'. eapply ss'_epsilon_r_old; [exact EPS |].
+    rewrite interp_state_step.
+    apply step_ss'_step; [constructor |].
+    intros side. apply (b_chain RR). apply step_sb'_guard. apply (BOTH _ _ R RS HRS). now rewrite <- EQ.
+  - apply step_sb'_true_guard_l. apply (CH _ _ R RS HRS).
+    intros l t' TR. apply SIM. now apply trans_guard.
+  - edestruct SIM as (l' & st' & TR & SIM' & HL); [etrans |]. cbn in HL. dependent destruction HL.
+    dependent destruction HR.
+    apply trans_ask_epsilon in TR as (k'' & EPS & SEQ).
+    rewrite SEQ in SIM'.
+    assert (PK : forall z, sbisim (Lvrel R) (α k z) (α k'' z)).
+    { intros z. step in SIM'. destruct SIM' as [SF _].
+      edestruct (SF (rcv e z) (Main.Trans.Active (k z))) as (l2 & st2 & TR2 & SIM2 & HL2);
+        [econstructor; reflexivity |].
+      cbn in HL2. dependent destruction HL2. dependent destruction HR. inv_trans. subst.
+      apply rcv_inv in EQl as [_ ->]. exact SIM2. }
+    eapply epsilon_interp_state with (h := h) (s := s) in EPS.
+    apply sb'_true_ss'. eapply ss'_epsilon_r_old; [exact EPS |].
+    apply (proj1 (sb'_true_ss' (elem RR) _ _)).
+    rewrite interp_state_vis.
+    refine (Alt.SBisim.bind_chain_gen _ (R := chain_b RR) _ _ _ _ eq true _ _).
+    + change (Alt.Trans.upd_rel (lift_L (Lvrel RS)) eq) with (lift_L (@Leq F (St * X0))).
+      apply (@refl_sb' F C (St * X0) (lift_L Leq) lift_L_Leq_reflexiveL (chain_b RR) true).
+    + intros side [st z] ? <-. cbn. apply step_sb'_guard. apply (BOTH _ _ R RS HRS). apply PK.
+  - unfold MonadBr_stateT, mbr, MonadBr_ctree. cbn.
+    rewrite bind_bind, bind_branch.
+    apply step_sb'_true_br_l. intros x. rewrite bind_ret_l.
+    apply (b_chain RR). apply step_sb'_true_guard_l. apply (CH _ _ R RS HRS).
+    intros l t' TR. apply SIM. eapply trans_br with (y := x). exact TR.
 Qed.
 
-#[global] Instance interp_state_sbisim {E F B C X St}
-  {R : relation X} {SYM : Symmetric R}
-  `{HasB: B -< C} :
-  forall (h : E ~> stateT St (ctree F C)) (Hh : forall X e st, is_simple (h X e st)),
-  Proper (sbisim (lift_val_rel R) ==> eq ==> sbisim (lift_val_rel (@eq St * R)%signature))
-    (interp_state (C := B) h (T := X)).
+Lemma interp_state_sbisim {E F B C X Y St} `{HasB: B -< C}
+  (h : E ~> stateT St (ctree F C)) (R : rel X Y) (RS : rel (St * X) (St * Y))
+  (HRS : forall s x y, R x y -> RS (s, x) (s, y)) :
+  forall (t : ctree E B X) (u : ctree E B Y) s,
+  sbisimT (Lvrel R) t u ->
+  sbisimT (Lvrel RS) (interp_state h t s) (interp_state h u s).
 Proof.
-  cbn -[RelProd]. intros. subst.
-  apply sbisim_sbisim'. intros [].
-  - apply interp_state_sbisim_aux; auto. step in H. apply H.
-  - eapply st'_flip. apply interp_state_sbisim_aux; auto.
-    symmetry in H. step in H. apply H.
+  intros t u s SIM. apply sbisim_sbisim'. intros side.
+  exact (interp_state_sbisim_sides h (chain_gfp _) (interp_state_sbisim_aux h) RS HRS s SIM side).
 Qed.
 
-#[global] Instance interp_state_sbisim_eq {E F B C X St}
-  `{HasB: B -< C} :
-  forall (h : E ~> stateT St (ctree F C)) (Hh : forall X e st, is_simple (h X e st)),
-  Proper (sbisim eq ==> eq ==> sbisim eq) (interp_state (C := B) h (T := X)).
+#[global] Instance interp_state_sbisim_eq {E F B C X St} `{HasB: B -< C} :
+  forall (h : E ~> stateT St (ctree F C)),
+  Proper (sbisimT Leq ==> eq ==> sbisimT Leq) (interp (B := B) h (T := X)).
 Proof.
-  intros h Hh t u SIM st st' <-.
-  eapply Lequiv_sbisim with (x := lift_val_rel (@eq St * @eq X)%signature).
-  eassert (weq (@eq St * @eq X)%signature eq).
-  { cbn. unfold RelCompFun. intros [] []; cbn. split; [intros [] | intros [=]]; subst; auto. }
-  unfold lift_val_rel. rewrite H; auto. apply update_val_rel_eq.
-  eapply interp_state_sbisim; auto.
-  eapply Lequiv_sbisim. symmetry. apply update_val_rel_eq. apply SIM.
+  intros h t u SIM s ? <-.
+  apply (interp_state_sbisim h (R := eq)); [now intros; subst | exact SIM].
 Qed.
 
 (* The proof that interp preserves sbisim reuses the interp_state proof. *)
 
 #[global] Instance interp_sbisim_eq {E F B C X} `{HasB: B -< C} :
-  forall (h : E ~> ctree F C) (Hh : forall X e, is_simple (h X e)),
-  Proper (sbisim eq ==> sbisim eq) (interp (B := B) h (T := X)).
+  forall (h : E ~> ctree F C),
+  Proper (sbisimT Leq ==> sbisimT Leq) (interp (B := B) h (T := X)).
 Proof.
-  intros. cbn. intros.
+  intros h t u SIM.
   rewrite !interp_lift_handler.
-  unfold CTree.map. apply sbisim_clo_bind_eq.
-  refine (interp_state_sbisim_eq _ _ _ _); auto.
-  reflexivity.
+  unfold CTree.map. eapply sbisim_bind_gen with (SS := eq).
+  - change (upd_rel Leq eq) with (@Leq F (unit * X)). apply interp_state_sbisim_eq; auto.
+  - intros [] ? <-. apply sbisim_ret. reflexivity.
+Qed.
+
+#[global] Instance interp_state_sbisim_pointwise {E F B C X St} `{HasB: B -< C} :
+  forall (h : E ~> stateT St (ctree F C)),
+  Proper (sbisimT Leq ==> pointwise_relation St (sbisimT Leq)) (interp (B := B) h (T := X)).
+Proof.
+  intros h t u SIM st. now apply interp_state_sbisim_eq.
+Qed.
+
+(** * Fusion of folds
+
+    A fold of a fold is a fold: folding the result of [fold_state h1 g1]
+    with [h2] and [g2] is the fold whose handler and scheduler are those of
+    the first, each folded by the second.  The trees are strongly bisimilar,
+    not equal: the left one has one more [Guard] under each [Step].
+
+    Instances: [refine] after [interp_state] (resolving choices commutes
+    with interpreting events), and [refine] after [interp]. *)
+
+Section FoldFusion.
+
+  Variable (S : Type).
+  Context {E F G C D K : Type -> Type}.
+  Variable (h1 : E ~> stateT S (ctree F D)) (g1 : C ~> stateT S (ctree F D)).
+  Variable (h2 : F ~> ctree G K) (g2 : D ~> ctree G K).
+
+  #[local] Abbreviation fold2 := (@fold_ctree _ _ _ _ h2 g2 _).
+
+  (* The handler and the scheduler of the fused fold. *)
+  #[local] Abbreviation fuse_h :=
+    ((fun _ e s => fold2 (h1 e s)) : E ~> stateT S (ctree G K)).
+  #[local] Abbreviation fuse_g :=
+    ((fun _ c s => fold2 (g1 c s)) : C ~> stateT S (ctree G K)).
+
+  Lemma fold_fold_state_aux : forall R (t : ctree E C R) (s : S) side,
+      gfp (@sb' G G K K) side _ _ (lift_L (@Main.Trans.Leq G (S * R)))
+        (Alt.Trans.Active (fold2 (fold_state h1 g1 t s)))
+        (Alt.Trans.Active (fold_state fuse_h fuse_g t s)).
+  Proof.
+    intros R. coinduction RR CH. intros t s side.
+    rewrite (unfold_fold_state h1 g1 t s), (unfold_fold_state fuse_h fuse_g t s).
+    destruct (observe t).
+    - rewrite fold_ctree_ret. reflexivity.
+    - rewrite fold_ctree_stuck. apply sb'_stuck.
+    - rewrite fold_ctree_step, fold_ctree_guard.
+      apply step_sb'_step; [constructor |].
+      apply step_sb'_guard_l'. intros side'.
+      apply (b_chain RR). apply step_sb'_guard. apply CH.
+    - rewrite fold_ctree_guard. apply step_sb'_guard. apply CH.
+    - rewrite fold_ctree_bind.
+      refine (Alt.SBisim.bind_chain_gen _ (R := chain_b RR) _ _ _ _ eq side _ _).
+      + reflexivity.
+      + intros side' [s' x] ? <-. rewrite fold_ctree_guard.
+        apply step_sb'_guard. apply CH.
+    - rewrite fold_ctree_bind.
+      refine (Alt.SBisim.bind_chain_gen _ (R := chain_b RR) _ _ _ _ eq side _ _).
+      + reflexivity.
+      + intros side' [s' x] ? <-. rewrite fold_ctree_guard.
+        apply step_sb'_guard. apply CH.
+  Qed.
+
+  Theorem fold_fold_state : forall R (t : ctree E C R) (s : S),
+      fold2 (fold_state h1 g1 t s) ≃ fold_state fuse_h fuse_g t s.
+  Proof.
+    intros. apply sbisim_sbisim'. intros side. apply fold_fold_state_aux.
+  Qed.
+
+End FoldFusion.
+
+(** The same without a state. *)
+Section FoldFusionCTree.
+
+  Context {E F G C D K : Type -> Type}.
+  Variable (h1 : E ~> ctree F D) (g1 : C ~> ctree F D).
+  Variable (h2 : F ~> ctree G K) (g2 : D ~> ctree G K).
+
+  #[local] Abbreviation foldc1 := (@fold_ctree _ _ _ _ h1 g1 _).
+  #[local] Abbreviation foldc2 := (@fold_ctree _ _ _ _ h2 g2 _).
+  #[local] Abbreviation foldc12 :=
+    (@fold_ctree _ _ _ _ (fun _ e => foldc2 (h1 e)) (fun _ c => foldc2 (g1 c)) _).
+
+  Lemma fold_fold_ctree_aux : forall R (t : ctree E C R) side,
+      gfp (@sb' G G K K) side _ _ (lift_L (@Main.Trans.Leq G R))
+        (Alt.Trans.Active (foldc2 (foldc1 t))) (Alt.Trans.Active (foldc12 t)).
+  Proof.
+    intros R. coinduction RR CH. intros t side.
+    rewrite (unfold_fold_ctree (h := h1) (g := g1) t), (unfold_fold_ctree t).
+    destruct (observe t).
+    - rewrite fold_ctree_ret. reflexivity.
+    - rewrite fold_ctree_stuck. apply sb'_stuck.
+    - rewrite fold_ctree_step, fold_ctree_guard.
+      apply step_sb'_step; [constructor |].
+      apply step_sb'_guard_l'. intros side'.
+      apply (b_chain RR). apply step_sb'_guard. apply CH.
+    - rewrite fold_ctree_guard. apply step_sb'_guard. apply CH.
+    - rewrite fold_ctree_bind.
+      refine (Alt.SBisim.bind_chain_gen _ (R := chain_b RR) _ _ _ _ eq side _ _).
+      + reflexivity.
+      + intros side' x ? <-. rewrite fold_ctree_guard.
+        apply step_sb'_guard. apply CH.
+    - rewrite fold_ctree_bind.
+      refine (Alt.SBisim.bind_chain_gen _ (R := chain_b RR) _ _ _ _ eq side _ _).
+      + reflexivity.
+      + intros side' x ? <-. rewrite fold_ctree_guard.
+        apply step_sb'_guard. apply CH.
+  Qed.
+
+  Theorem fold_fold_ctree : forall R (t : ctree E C R),
+      foldc2 (foldc1 t) ≃ foldc12 t.
+  Proof.
+    intros. apply sbisim_sbisim'. intros side. apply fold_fold_ctree_aux.
+  Qed.
+
+End FoldFusionCTree.
+
+(** ** Instances *)
+
+(** Resolving the choices of an interpreted tree: interpret with the
+    resolved handler, and resolve the tree's own choices on the way. *)
+Theorem refine_interp_state {E F C D K S} `{C -< D}
+  (h : E ~> stateT S (ctree F D)) (g : D ~> ctree F K) :
+  forall R (t : ctree E C R) (s : S),
+    refine g (interp_state h t s)
+    ≃ fold_state (fun _ e s => refine g (h _ e s))
+                 (fun _ c s => refine g (mbr (M := stateT S (ctree F D)) c s)) t s.
+Proof.
+  intros.
+  exact (@fold_fold_state S E F F C D K h (fun _ c => mbr (M := stateT S (ctree F D)) c)
+           (fun _ e => CTree.trigger e) g R t s).
+Qed.
+
+Theorem refine_interp {E F C D K} `{C -< D}
+  (h : E ~> ctree F D) (g : D ~> ctree F K) :
+  forall R (t : ctree E C R),
+    refine g (interp h t)
+    ≃ fold (fun _ e => refine g (h _ e)) (fun _ c => refine g (mbr (M := ctree F D) c)) t.
+Proof.
+  intros.
+  exact (@fold_fold_ctree E F F C D K h (fun _ c => mbr (M := ctree F D) c)
+           (fun _ e => CTree.trigger e) g R t).
 Qed.
 
 Arguments get {S E C _}.

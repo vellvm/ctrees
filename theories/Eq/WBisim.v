@@ -42,15 +42,12 @@ answered by [wtrans].
 |*)
 From Coinduction Require Import all.
 
-From ITree Require Import Core.Subevent.
-
 From CTree Require Import
      CTree
      Eq.Equ
-     Eq.Shallow
-     Eq.Trans
-     Eq.SSim
-     Eq.SBisim.
+     Eq.Main.Trans
+     Eq.Main.SSim
+     Eq.Main.SBisim.
 
 From RelationAlgebra Require Export
      rel srel monoid kat kat_tac rewriting normalisation.
@@ -71,7 +68,7 @@ Relation relaxing [equ] to become insensible to:
 Section WeakBisim.
 
   Context {E C : Type -> Type} {X : Type}.
-  Notation S := (ctree E C X).
+  Abbreviation S := (Main.Trans.S E C X).
 
   (*|
   The function defining weak simulations: [trans] plays must be answered
@@ -187,9 +184,9 @@ Ltac ewplayR := twplayR etrans.
 Section wbisim_theory.
 
   Context {E C : Type -> Type} {X : Type}.
-  Notation ws := (@ws E C X).
-  Notation wb := (@wb E C X).
-  Notation wbisim  := (@wbisim E C X).
+  Abbreviation ws := (@ws E C X).
+  Abbreviation wb := (@wb E C X).
+  Abbreviation wbisim  := (@wbisim E C X).
 
 (*|
 Elementary properties of [wbisim]
@@ -211,35 +208,35 @@ on both arguments.
 We also get [wbisim] closed under [sbism] on both arguments, but need first to
 establish [wbisim]'s transitivity for that.
 |*)
-  Lemma s_e: @ss E E C C X X eq <= es.
+  Lemma s_e: @ss E E C C X X Leq <= es.
   Proof.
-    intros R p q H l p' pp'. destruct (H _ _ pp').
-    destruct H0 as (? & ? & ? & <-).
-    eexists; intuition; eauto using trans_etrans_.
+    intros R p q H l p' pp'. destruct (H _ _ pp') as (l' & q' & TR & HR & HL).
+    apply Leq_eq in HL. subst l'.
+    exists q'; eauto using trans_etrans_.
   Qed.
 
   Lemma e_w: es <= ws.
   Proof. intros R p q H l p' pp'. destruct (H _ _ pp'). eauto using etrans_wtrans_. Qed.
 
-  Lemma s_w: ss eq <= ws.
+  Lemma s_w: ss Leq <= ws.
   Proof. rewrite s_e. apply e_w. Qed.
 
-  Corollary sbisim_wbisim: sbisim eq <= wbisim.
+  Corollary sbisim_wbisim: sbisim Leq <= wbisim.
   Proof.
     apply gfp_leq.
     intros r x y [F B].
     split.
     - intros l x' TR.
-      apply F in TR as (? & ? & ? & ? & ->).
+      apply F in TR as (l' & y' & TR & HR & HL). simpL.
       econstructor; eauto.
       now apply trans_wtrans.
     - intros l x' TR.
-      apply B in TR as (? & ? & ? & ? & ->).
+      apply B in TR as (l' & y' & TR & HR & HL). simpL.
       econstructor; eauto.
       now apply trans_wtrans.
   Qed.
 
-  #[global] Instance sbisim_wbisim_subrelation : subrelation (sbisim eq) wbisim.
+  #[global] Instance sbisim_wbisim_subrelation : subrelation (sbisim Leq) wbisim.
   Proof.
     apply sbisim_wbisim.
   Qed.
@@ -262,7 +259,7 @@ it is reflexive as well
 (*|
 [wbism] is closed under [equ]
 |*)
-    #[global] Instance equ_wbisim_compat_goal : Proper (equ eq ==> equ eq ==> flip impl) wbisim.
+    #[global] Instance equ_wbisim_compat_goal : Proper (Seq ==> Seq ==> flip impl) wbisim.
     Proof.
       intros t t' eqt u u' equ; cbn.
       revert t t' u u' eqt equ.
@@ -283,7 +280,7 @@ it is reflexive as well
         eapply CIH; try reflexivity; auto.
     Qed.
 
-    #[global] Instance equ_wbisim_compat_ctx : Proper (equ eq ==> equ eq ==> impl) wbisim.
+    #[global] Instance equ_wbisim_compat_ctx : Proper (Seq ==> Seq ==> impl) wbisim.
     Proof.
       intros t t' eqt u u' equ; cbn.
       revert t t' u u' eqt equ.
@@ -307,7 +304,7 @@ it is reflexive as well
 (*|
 Hence [equ eq] is a included in [wbisim]
 |*)
-    #[global] Instance equ_wbisim_subrelation : subrelation (equ eq) wbisim.
+    #[global] Instance equ_wbisim_subrelation : subrelation Seq wbisim.
     Proof.
       red; intros.
       rewrite H; reflexivity.
@@ -329,7 +326,7 @@ and transitions are completely different.
 Moving to the [srel] world once again to establish algebaric laws based
 on operators from the relation algebra library.
 |*)
-    #[local] Instance equ_wbisim_compat : Proper (equ eq ==> equ eq ==> iff) wbisim.
+    #[local] Instance equ_wbisim_compat : Proper (Seq ==> Seq ==> iff) wbisim.
     Proof.
       split; intros.
       now rewrite <- H, <- H0.
@@ -359,7 +356,7 @@ on the setoid side.
     Lemma wbisim_etrans_back l: wbisimT ⋅ etrans l ≦ wtrans l ⋅ wbisimT.
     Proof.
       unfold etrans; destruct l.
-      2,3: apply @wbisim_trans_back.
+      2,3,4: apply @wbisim_trans_back.
       ra_normalise. rewrite wbisim_trans_back.
       unfold wtrans, etrans. ka.
     Qed.
@@ -377,24 +374,24 @@ on the setoid side.
       unfold wtrans, etrans. ka.
     Qed.
 
-    Lemma cnv_wt (R : Chain wb) : (elem R: hrel _ _)° ≡ elem R.
+    Lemma cnv_wt (R : Chain wb) : (elem R: hrel _ _)^° ≡ elem R.
     Proof. apply RelationAlgebra.lattice.antisym; intros ???; apply sym_t,H. Qed.
-    Lemma cnv_gfp: RelationAlgebra.lattice.weq ((gfp wb: hrel _ _)°) (gfp wb).
+    Lemma cnv_gfp: RelationAlgebra.lattice.weq ((gfp wb: hrel _ _)^°) (gfp wb).
     Proof. apply cnv_wt. Qed.
-    Lemma cnv_wbisim: wbisimT° ≡ wbisimT.
+    Lemma cnv_wbisim: wbisimT^° ≡ wbisimT.
     Proof. apply cnv_wt. Qed.
-    Lemma cnv_wbisim': wbisim° ≡ wbisim.
+    Lemma cnv_wbisim': wbisim^° ≡ wbisim.
     Proof. apply cnv_wt. Qed.
 
 
 (*|
 By symmetry, similar results for left-to-right game
 |*)
-    Lemma wbisim_trans_front l: (trans l)° ⋅ wbisimT ≦ wbisimT ⋅ (wtrans l)°.
+    Lemma wbisim_trans_front l: (trans l)^° ⋅ wbisimT ≦ wbisimT ⋅ (wtrans l)^°.
     Proof. cnv_switch. rewrite 2cnvdot, cnv_invol, cnv_wbisim. apply wbisim_trans_back. Qed.
-    Lemma wbisim_etrans_front l: (etrans l)° ⋅ wbisimT ≦ wbisimT ⋅ (wtrans l)°.
+    Lemma wbisim_etrans_front l: (etrans l)^° ⋅ wbisimT ≦ wbisimT ⋅ (wtrans l)^°.
     Proof. cnv_switch. rewrite 2cnvdot, cnv_invol, cnv_wbisim. apply wbisim_etrans_back. Qed.
-    Lemma wbisim_wtrans_front l: (wtrans l)° ⋅ wbisimT ≦ wbisimT ⋅ (wtrans l)°.
+    Lemma wbisim_wtrans_front l: (wtrans l)^° ⋅ wbisimT ≦ wbisimT ⋅ (wtrans l)^°.
     Proof. cnv_switch. rewrite 2cnvdot, cnv_invol, cnv_wbisim. apply wbisim_wtrans_back. Qed.
 
 (*|
@@ -429,14 +426,14 @@ Finally, the proof of transitivity
 We can now easily derive that [wbisim] is closed under [sbisim]
 |*)
     #[global] Instance sbisim_wbisim_closed_goal :
-      Proper (sbisim eq ==> sbisim eq ==> flip impl) wbisim.
+      Proper (sbisim Leq ==> sbisim Leq ==> flip impl) wbisim.
     Proof.
       repeat intro.
       now rewrite H, H0.
     Qed.
 
     #[global] Instance sbisim_wbisim_closed_ctx :
-      Proper (sbisim eq ==> sbisim eq ==> impl) wbisim.
+      Proper (sbisim Leq ==> sbisim Leq ==> impl) wbisim.
     Proof.
       repeat intro.
       now rewrite <- H, <- H0.
@@ -444,47 +441,24 @@ We can now easily derive that [wbisim] is closed under [sbisim]
 
 #[global] Opaque wtrans.
 
-(*|
-Weak bisimulation up-to [equ] is valid
-|*)
-    Lemma equ_clos_wt (r : Chain wb) : @equ_clos E E C C X X (elem r) <= elem r.
+#[global] Instance seq_clos_wt_proper_goal (r : Chain wb) :
+      Proper (Seq ==> Seq ==> flip impl) (elem r).
     Proof.
       apply tower.
-      - intros ? INC ? ? EQ ? ?; red.
-        apply INC. apply H.
-        inv EQ; econstructor; eauto.
-        apply leq_infx in H. apply H. eauto.
-      - intros ? IH.
-        cbn.
-        (* Unfortunately the bug in the reification prevents us from using the symmetry argument here *)
-        intros?? EQ; inv EQ; split.
-        + intros ?? TR.
-          rewrite Equt in TR; apply HR in TR as [? ? ?].
-          eexists; eauto.
-          now rewrite <- Equu.
-        + intros ?? TR.
-          rewrite <- Equu in TR; apply HR in TR as [? ? ?].
-          eexists; eauto.
-          now rewrite Equt.
+      - intros ? INC t t' HP1 ? ? HP2 ?? HP3.
+        red. eapply INC; eauto.
+        apply leq_infx in HP3. now apply HP3.
+      - intros ? INC t t' EQt u u' EQu [HF HB]; split.
+        + intros l v TR. rewrite EQt in TR. apply HF in TR as [w TR HR].
+          exists w; [now rewrite EQu | exact HR].
+        + intros l v TR. rewrite EQu in TR. apply HB in TR as [w TR HR].
+          exists w; [now rewrite EQt | exact HR].
     Qed.
 
-(*|
-We can therefore rewrite [equ] in the middle of bisimulation proofs
-|*)
-    #[global] Instance equ_clos_wt_proper_goal (r : Chain wb) :
-      Proper (equ eq ==> equ eq ==> flip impl) (elem r).
+    #[global] Instance seq_clos_wt_proper_ctx (r : Chain wb) :
+      Proper (Seq ==> Seq ==> impl) (elem r).
     Proof.
-      cbn; unfold Proper, respectful; intros.
-      apply equ_clos_wt.
-      econstructor; [eauto | | symmetry; eauto]; auto.
-    Qed.
-
-    #[global] Instance equ_clos_wt_proper_ctx (r : Chain wb) :
-      Proper (equ eq ==> equ eq ==> impl) (elem r).
-    Proof.
-      cbn; unfold Proper, respectful; intros.
-      apply equ_clos_wt.
-      econstructor; [symmetry; eauto | | eauto]; auto.
+      intros t t' EQt u u' EQu H. eapply seq_clos_wt_proper_goal; [symmetry; exact EQt | symmetry; exact EQu | exact H].
     Qed.
 
 (*|
@@ -493,7 +467,7 @@ Contrary to what happens with [sbisim], weak bisimulation ignores both kinds of 
     Lemma guard_wb : forall (t : ctree E C X),
         Guard t ≈ t.
     Proof.
-      intros. now rewrite sb_guard.
+      intros. apply sbisim_wbisim. apply sbisim_guard.
     Qed.
 
     Lemma step_wb : forall (t : ctree E C X),
@@ -501,14 +475,11 @@ Contrary to what happens with [sbisim], weak bisimulation ignores both kinds of 
     Proof.
       intros t; step; split.
       - intros l t' H.
-        apply trans_step_inv in H as [EQ ->].
-        exists t'.
+        apply trans_step_inv' in H as [EQ ->].
+        exists t'; [| reflexivity].
         rewrite EQ. apply wnil.
-        reflexivity.
-      - intros l t' H. exists t'.
-        apply wtrans_step.
-        apply trans_wtrans; auto.
-        cbn; reflexivity.
+      - intros l t' H. exists t'; [| cbn; reflexivity].
+        eapply wcons; [apply trans_step | apply trans_wtrans; exact H].
     Qed.
 
 (*|
@@ -521,24 +492,24 @@ Disproving the transitivity of [wt R]
       intros x z e H.
       cut (Vis e (fun _ => Ret x) ≈ (Ret x : ctree E C X)).
       - intros abs. step in abs; destruct abs as [abs _].
-        destruct (abs (obs e z) (Ret x)) as [? step EQ].
-        constructor; reflexivity.
-        apply wtrans_ret_inv in step as [[abs' ?] | [abs' ?]]; inv abs'.
+        destruct (abs (ask e) (β e (fun _ => Ret x))) as [? step EQ].
+        econstructor; reflexivity.
+        destruct step as [? [? s1 s2] s3].
+        apply trans_τ_str_ret_inv' in s1. rewrite s1 in s2. unfold etrans in s2. now apply trans_ret_inv' in s2 as [_ ?].
       - coinduction r CIH; fold wbisim in *.
         rewrite <- step_wb.
         symmetry; rewrite <- step_wb; symmetry.
         split.
         + intros l t' tt'.
-          apply trans_step_inv in tt' as [EQ ->].
-          exists (Ret x); auto.
-          apply trans_wtrans; constructor; reflexivity.
+          apply trans_step_inv' in tt' as [EQ ->].
+          exists (α Ret x).
+          apply trans_wtrans; apply trans_step.
           now rewrite EQ.
         + intros l t' tt'.
-          apply trans_step_inv in tt' as [EQ ->].
-          eexists.
-          apply trans_wtrans; constructor; reflexivity.
-          cbn.
-          rewrite EQ; auto.
+          apply trans_step_inv' in tt' as [EQ ->].
+          exists (α Vis e (fun _ => Ret x)).
+          apply trans_wtrans; apply trans_step.
+          cbn. now rewrite EQ.
     Qed.
 
 End wbisim_theory.
@@ -551,13 +522,11 @@ Lemma step_wb_brS {E B X Y} {R : Chain (@wb E B X)} :
   wb `R (BrS b k) (BrS c k').
 Proof.
   symmetric using idtac.
-  { intros. apply H. intros. symmetry. apply H0. }
-  intros ** ???. inv_trans. subst.
-  exists (k' x0).
-  - apply wtrans_τ. exists 1%nat. cbn. red.
-    eexists. apply trans_brS.
-    reflexivity.
-  - now subs.
+  { intros R0 H b c k k' H0. apply H. intros. symmetry. apply H0. }
+  intros ** ???. inv_trans.
+  exists (α k' n).
+  - apply trans_wtrans. apply trans_brS.
+  - rewrite EQ. apply H.
 Qed.
 
 Lemma wb_step_inv {E C X}
@@ -571,12 +540,118 @@ Proof.
   apply wtrans_τ in STEP. destruct STEP as (n & STEP).
 Abort.
 
-Lemma bind_chain_gen {E C X X'}
+(*|
+[bindS s k]: [bind] lifted to states. A waiting ([Passive]) state binds each of
+its continuations.
+|*)
+Definition bindS {E B X Y} (s : @S E B X) (k : X -> ctree E B Y) : @S E B Y :=
+  match s with
+  | Active t => Active (t >>= k)
+  | Passive e g => Passive e (fun z => g z >>= k)
+  end.
+
+#[global] Instance bindS_Seq {E B X Y} :
+  Proper (Seq ==> pointwise_relation _ (equ eq) ==> Seq) (@bindS E B X Y).
+Proof.
+  intros ?? EQ ?? EQk; destruct EQ; cbn; constructor; intros; now rewrite ?EQ, EQk.
+Qed.
+
+(*|
+[same_label l l']: [l] and [l'] are the same non-value label, at two return types.
+|*)
+Variant same_label {E X Y} : label E X -> label E Y -> Prop :=
+  | same_τ : same_label τ τ
+  | same_ask {Z} (e : E Z) : same_label (ask e) (ask e)
+  | same_rcv {Z} (e : E Z) z : same_label (rcv e z) (rcv e z).
+
+Lemma trans_bindS_inv {E B X Y} (s : @S E B X) (k : X -> ctree E B Y) l s1 :
+  trans l (bindS s k) s1 ->
+  (exists l0 s2, same_label l0 l /\ trans l0 s s2 /\ Seq s1 (bindS s2 k)) \/
+  (exists x, trans (val x) s (α Stuck) /\ trans l (α k x) s1).
+Proof.
+  intros TR; destruct s as [t | Z e g]; cbn in TR.
+  - apply trans_bind_inv in TR as [(-> & t' & TR & EQ) | [(Z & e & -> & g & TR & EQ) | (x & TRx & TR)]].
+    + left; exists τ, (α t'); split3; auto; constructor.
+    + left; exists (ask e), (β e g); split3; auto; constructor.
+    + right; eauto.
+  - apply trans_passive_inv' in TR as (z & EQ & ->).
+    left; exists (rcv e z), (α g z); split3; [constructor | apply trans_rcv | exact EQ].
+Qed.
+
+Lemma trans_bindS_l {E B X Y} (s s' : @S E B X) (k : X -> ctree E B Y) l0 l :
+  same_label l0 l ->
+  trans l0 s s' ->
+  trans l (bindS s k) (bindS s' k).
+Proof.
+  intros SL TR; destruct SL.
+  - destruct (trans_τ_inv TR) as (t' & EQ); rewrite EQ in TR |- *.
+    destruct s as [t | Z e g].
+    + now apply trans_bind_l_τ.
+    + exfalso; apply trans_passive_inv' in TR as (? & _ & abs); inv abs.
+  - destruct (trans_ask_inv TR) as (g & EQ); rewrite EQ in TR |- *.
+    destruct s as [t | Z' e' g'].
+    + now apply trans_bind_l_ask.
+    + exfalso; apply trans_passive_inv' in TR as (? & _ & abs); inv abs.
+  - destruct s as [t | Z' e' g'].
+    + exfalso; eapply trans_rcv_active_inv; eauto.
+    + apply trans_passive_inv' in TR as (z' & EQ & EQl).
+      pose proof (rcv_invT EQl) as <-.
+      apply rcv_inv in EQl as [<- <-].
+      rewrite EQ; cbn.
+      apply (trans_rcv e (fun z0 => x <- g' z0;; k x) z).
+Qed.
+
+Lemma transs_bindS_l {E B X Y} (s s' : @S E B X) (k : X -> ctree E B Y) :
+  (trans τ)^* s s' ->
+  (trans τ)^* (bindS s k) (bindS s' k).
+Proof.
+  intros [n TR]; revert s s' TR.
+  induction n as [| n IH]; intros s s' TR.
+  - exists 0%nat; cbn in *; now rewrite TR.
+  - destruct TR as [v TR1 TR2].
+    apply IH in TR2.
+    eapply wtrans_τ, wcons; [| apply wtrans_τ; eauto].
+    eapply trans_bindS_l; [constructor | eauto].
+Qed.
+
+Lemma wtrans_bindS_l {E B X Y} (s s' : @S E B X) (k : X -> ctree E B Y) l0 l :
+  same_label l0 l ->
+  wtrans l0 s s' ->
+  wtrans l (bindS s k) (bindS s' k).
+Proof.
+  intros SL [s2 [s1 TR1 TR2] TR3].
+  eexists; [eexists |]; [apply transs_bindS_l; eauto | | apply transs_bindS_l; eauto].
+  destruct SL; cbn in TR2 |- *.
+  - destruct TR2 as [TR2 | TR2]; [left; eapply trans_bindS_l; [constructor | eauto] | right; cbn in *; now rewrite TR2].
+  - eapply trans_bindS_l; [constructor | eauto].
+  - eapply trans_bindS_l; [constructor | eauto].
+Qed.
+
+Lemma wtrans_bindS_r {E B X Y} (s s' : @S E B X) (k : X -> ctree E B Y) x l s1 :
+  wtrans (val x) s s' ->
+  trans l (α k x) s1 ->
+  wtrans l (bindS s k) s1.
+Proof.
+  intros TRx TR.
+  apply wtrans_val_inv' in TRx as (t' & W & TRv & _).
+  destruct t' as [t' | Z e g].
+  2: exfalso; apply trans_passive_inv' in TRv as (? & _ & abs); inv abs.
+  rewrite (trans_val_inv' TRv) in TRv.
+  eapply wconss; [eapply wtrans_bindS_l; [constructor | eauto] |].
+  apply trans_wtrans; cbn.
+  eapply trans_bind_r; eauto.
+Qed.
+
+(*|
+Up-to bind for weak bisimulation, over states. The [Step] in front of the
+continuation absorbs the return of the prefix.
+|*)
+Lemma bindS_chain_gen {E C X X'}
   {R : Chain (@wb E C X')} :
-  forall (t u : ctree E C X) (k k' : X -> ctree E C X'),
-    wbisim t u ->
+  forall (s s' : @S E C X) (k k' : X -> ctree E C X'),
+    wbisim s s' ->
     (forall x, ` R (k x) (k' x)) ->
-    ` R (bind t (fun x => Step (k x))) (bind u (fun x => Step (k' x))).
+    ` R (bindS s (fun x => Step (k x))) (bindS s' (fun x => Step (k' x))).
 Proof.
   apply tower. {
     intros ? INC ? ? ? ? tt' kk' ? ?.
@@ -585,30 +660,32 @@ Proof.
   }
   clear R. intros R.
   symmetric using idtac. {
-    intros. apply H; intros; try now symmetry.
+    intros R0 H H0 s s' k k' H1 H2. apply H; intros; try now symmetry.
     apply H0; auto.
   }
   intros ? ? ? ? ? tt' kk'.
   step in tt'; destruct tt' as [fwd bwd].
   cbn; intros * STEP.
-  - apply trans_bind_inv in STEP as [(?H & ?t' & STEP & EQ) | (v & STEPres & STEP)].
-    + apply fwd in STEP as [u' STEP EQl].
-      eexists.
-      * apply wtrans_bind_l; eauto.
-      * rewrite EQ.
-        apply H; auto. intros. step. apply kk'.
-    + exists (k' v).
-      * inv_trans. subst.
-        apply wtrans_bind_r' with (x := v); auto.
-        apply fwd in STEPres as [u' STEPres EQ].
-        apply wtrans_val_inv' in STEPres as ?. destruct H0 as (_ & _ & _ & ?).
-        subs. clear EQ. apply STEPres.
-        apply pwtrans_τ. esplit. apply trans_step.
-        exists O. reflexivity.
-      * inv_trans. subst.
-        specialize (kk' v).
-        (*now apply wb_step_inv in kk'.*)
-        step. apply kk'.
+  apply trans_bindS_inv in STEP as [(l0 & s2 & SL & STEP & EQ) | (v & STEPres & STEP)].
+  - apply fwd in STEP as [s2' STEP' EQ'].
+    eexists.
+    + eapply wtrans_bindS_l; eauto.
+    + rewrite EQ. apply H; auto. intros; step; apply kk'.
+  - apply trans_step_inv' in STEP as [EQ ->].
+    apply fwd in STEPres as [s2' STEPres' _].
+    exists (α k' v).
+    + eapply wtrans_bindS_r; [eauto | apply trans_step].
+    + rewrite EQ. step. apply kk'.
+Qed.
+
+Lemma bind_chain_gen {E C X X'}
+  {R : Chain (@wb E C X')} :
+  forall (t u : ctree E C X) (k k' : X -> ctree E C X'),
+    wbisim t u ->
+    (forall x, ` R (k x) (k' x)) ->
+    ` R (bind t (fun x => Step (k x))) (bind u (fun x => Step (k' x))).
+Proof.
+  intros; apply (bindS_chain_gen (α t) (α u)); auto.
 Qed.
 
 Lemma wbisim_ret_inv {E C R} `{B0 -< C} : forall (x y : R),
@@ -616,10 +693,10 @@ Lemma wbisim_ret_inv {E C R} `{B0 -< C} : forall (x y : R),
     x = y.
 Proof.
   intros * EQ.
-   ewplayL.
-  apply wtrans_case' in TR as [(?v & TR & WTR)|(?v & TR & WTR)].
-  inv_trans; auto.
-  inv_trans; auto.
+  ewplayL.
+  destruct TR as [? [? s1 s2] s3].
+  apply trans_τ_str_ret_inv' in s1. rewrite s1 in s2. unfold etrans in s2.
+  apply trans_ret_inv' in s2 as [_ HL]. now apply val_eq_inv in HL.
 Qed.
 
 (*|
@@ -632,19 +709,6 @@ Proof.
   intros E R.
   reflexivity.
 Qed.*)
-
-Ltac wcase :=
-  match goal with
-    [ h   : hrel_of (wtrans ?l) _ _,
-      bis : wbisim _ _
-      |- _] =>
-      let EQ := fresh "EQ" in
-      match l with
-      | τ => apply wtrans_case' in h as [EQ|(? & ?TR & ?WTR)];
-              [rewrite <- EQ in bis; clear EQ |]
-      | _   => apply wtrans_case' in h as [(? & ?TR & ?WTR)|(? & ?TR & ?WTR)]
-      end
-  end.
 
 #[local] Arguments trans_brS21 [_ _].
 #[local] Arguments trans_brS22 [_ _].

@@ -1,5 +1,5 @@
-From ITree Require Import Basics Indexed.Sum.
-From CTree Require Import Core.Utils.
+From CTree.Event Require Import Sum.
+From CTree Require Import Utils.Utils.
 
 Section Index.
 
@@ -34,5 +34,5 @@ Variant BN : Type -> Type := | branchN : BN nat.
 
 End Index.
 
-Notation B01 := (B0 +' B1).
-Notation B02 := (B0 +' B1 +' B2).
+Abbreviation B01 := (B0 +' B1).
+Abbreviation B02 := (B0 +' B1 +' B2).

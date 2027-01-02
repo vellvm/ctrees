@@ -1,4 +1,3 @@
-Unset Universe Checking.
 
 From Stdlib Require Import
      Arith.PeanoNat
@@ -8,33 +7,20 @@ From Stdlib Require Import
      Setoid
      RelationClasses.
 
-From ExtLib Require Import
-     Data.String
-     Structures.Monad
-     Structures.Traversable
-     Data.Monads.StateMonad
-     Data.List
-     Data.Map.FMapAList.
-
-From ITree Require Import
-     ITree
-     Basics.CategoryKleisli
-     Events.State
-     Events.MapDefault.
-
 From Coinduction Require Import all.
 
 From CTree Require Import
      CTree
      Eq
-     Misc.Pure
      Interp.Fold
      Interp.FoldCTree
      Interp.FoldStateT.
 
+From CTree.Utils Require StringEnv.
+
 Import ListNotations.
-Import MonadNotation.
-Local Open Scope monad_scope.
+Import CTreeNotations.
+Local Open Scope ctree_scope.
 Local Open Scope string_scope.
 
 (*|
@@ -73,15 +59,15 @@ Variant MemE : Type -> Type :=
 
 Section Semantics.
 
-  Notation computation := (ctree MemE B2).
+  Abbreviation computation := (ctree MemE B2).
 
   Fixpoint denote_expr (e : expr) : computation value :=
     match e with
     | Var v     => trigger (rd v)
-    | Lit n     => ret n
-    | Plus a b  => l <- denote_expr a ;; r <- denote_expr b ;; ret (l + r)
-    | Minus a b => l <- denote_expr a ;; r <- denote_expr b ;; ret (l - r)
-    | Mult a b  => l <- denote_expr a ;; r <- denote_expr b ;; ret (l * r)
+    | Lit n     => Ret n
+    | Plus a b  => l <- denote_expr a ;; r <- denote_expr b ;; Ret (l + r)
+    | Minus a b => l <- denote_expr a ;; r <- denote_expr b ;; Ret (l - r)
+    | Mult a b  => l <- denote_expr a ;; r <- denote_expr b ;; Ret (l * r)
     end.
 
   Definition while (step : computation (unit + unit)) : computation unit :=
@@ -100,25 +86,25 @@ Section Semantics.
     | While t b =>
       while (v <- denote_expr t ;;
 	         if is_true v
-             then denote_imp b ;; ret (inl tt)
-             else ret (inr tt))
+             then denote_imp b ;; Ret (inl tt)
+             else Ret (inr tt))
 
     | Branch a b => br2 (denote_imp a) (denote_imp b)
 
-    | Skip => ret tt
+    | Skip => Ret tt
 
     | Block => Stuck
 
     end.
 
   (* list of key value pairs *)
-  Definition env := alist var value.
+  Definition env := list (var * value)%type.
 
   Definition handle_imp : MemE ~> Monads.stateT env (ctree void1 B2) :=
     fun _ e s =>
       match e with
-      | rd x => Ret (s, lookup_default x 0 s)
-      | wr x v => Ret (Maps.add x v s, tt)
+      | rd x => Ret (s, StringEnv.lookup x s)
+      | wr x v => Ret (StringEnv.update x v s, tt)
       end.
 
   Definition interp_imp (t : computation _) : Monads.stateT env (ctree void1 B2) unit :=
@@ -137,41 +123,41 @@ Section Theory.
   at the level of uninterpreted ctrees.
 |*)
   Lemma branch_commut : forall (a b : stmt),
-      ⟦Branch a b⟧ ~ ⟦Branch b a⟧.
+      ⟦Branch a b⟧ ≃ ⟦Branch b a⟧.
   Proof.
     intros; apply br2_commut.
   Qed.
 
   Lemma branch_assoc : forall (a b c : stmt),
-      ⟦Branch a (Branch b c)⟧ ~ ⟦Branch (Branch a b) c⟧.
+      ⟦Branch a (Branch b c)⟧ ≃ ⟦Branch (Branch a b) c⟧.
   Proof.
     intros; cbn.
     now rewrite br2_assoc.
   Qed.
 
   Lemma branch_idem : forall a : stmt,
-      ⟦Branch a a⟧ ~ ⟦a⟧.
+      ⟦Branch a a⟧ ≃ ⟦a⟧.
   Proof.
     intros; apply br2_idem.
   Qed.
 
   Lemma branch_congr : forall a a' b b',
-      ⟦a⟧ ~ ⟦a'⟧ ->
-      ⟦b⟧ ~ ⟦b'⟧ ->
-      ⟦Branch a b⟧ ~ ⟦Branch a' b'⟧.
+      ⟦a⟧ ≃ ⟦a'⟧ ->
+      ⟦b⟧ ≃ ⟦b'⟧ ->
+      ⟦Branch a b⟧ ≃ ⟦Branch a' b'⟧.
   Proof.
-    intros. cbn. apply sb_br_id.
+    intros. cbn. apply sbisim_br_id.
     intro; destruct x; rewrite ?H, ?H0; reflexivity.
   Qed.
 
   Lemma branch_block_l : forall a : stmt,
-      ⟦Branch Block a⟧ ~ ⟦a⟧.
+      ⟦Branch Block a⟧ ≃ ⟦a⟧.
   Proof.
     intros; apply br2_stuck_l.
   Qed.
 
   Lemma branch_block_r : forall a : stmt,
-      ⟦Branch a Block⟧ ~ ⟦a⟧.
+      ⟦Branch a Block⟧ ≃ ⟦a⟧.
   Proof.
     intros; apply br2_stuck_r.
   Qed.
@@ -182,35 +168,13 @@ Section Theory.
   For instance here transporting [branch_block_r].
 |*)
 
-  #[global] Instance handle_imp_is_simple :
-    forall (X : Type) (e : MemE X) (s : env), is_simple (E := void1) (handle_imp _ e s).
-  Proof.
-    unfold handle_imp, h_state. intros. destruct e; typeclasses eauto.
-  Qed.
-
   Lemma branch_block_r_interp : forall (a : stmt) s,
-    ℑ (Branch a Block) s ~
+    ℑ (Branch a Block) s ≃
     ℑ a s.
   Proof.
     intros.
     unfold interp_imp.
     rewrite branch_block_r. reflexivity.
-  Qed.
-
-  Lemma filter_filter : forall {A} f (l : list A), filter f (filter f l) = filter f l.
-  Proof.
-    intros. induction l.
-    - reflexivity.
-    - cbn. destruct (f a) eqn:?.
-      + cbn. rewrite Heqb. f_equal. apply IHl.
-      + apply IHl.
-  Qed.
-
-  Lemma alist_add_alist_add : forall {K RD_K V}, RelDec.RelDec_Correct (RD_K) ->
-    forall k v v' l, @alist_add K eq RD_K V k v (alist_add _ k v' l) = alist_add _ k v l.
-  Proof.
-    intros. unfold alist_add, alist_remove. cbn. rewrite filter_filter.
-    rewrite RelDec.rel_dec_eq_true; auto.
   Qed.
 
 (*|
@@ -222,7 +186,7 @@ from Section 2 are indeed equivalent.
            (Seq
               (Assign "x" (Lit 0))
               (Assign "x" (Lit 1)))
-           Block) s ~
+           Block) s ≃
         ℑ (Assign "x" (Lit 1)) s.
   Proof with (unfold interp_imp).
     intros...
@@ -234,11 +198,10 @@ from Section 2 are indeed equivalent.
     cbn.
     rewrite interp_state_ret.
     unfold trigger. rewrite interp_state_vis.
-    cbn. rewrite bind_ret_l, sb_guard.
-    cbn. rewrite interp_state_ret.
-    apply sb_ret.
-    rewrite alist_add_alist_add; [reflexivity |].
-    apply RelDec_Correct_string.
+    cbn. rewrite bind_ret_l, sbisim_guard.  
+    cbn. rewrite interp_state_ret. 
+    apply sbisim_gguard, sbisim_ret. 
+    now rewrite StringEnv.update_update.
   Qed.
 
 End Theory.

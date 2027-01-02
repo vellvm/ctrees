@@ -18,8 +18,6 @@ From Stdlib Require Import RelationClasses Program.
 
 From Coinduction Require Import all.
 
-From ITree Require Import Core.Subevent.
-
 From CTree Require Import
      CTree
      Eq.Shallow.
@@ -152,7 +150,7 @@ Import EquNotations.
 Section equ_theory.
 
   Context {E B : Type -> Type} {R : Type} (RR : R -> R -> Prop).
-  Notation fequ := (fequ (E := E) (B := B)).
+  Abbreviation fequ := (fequ (E := E) (B := B)).
 
 (*|
 This is just a hack suggested by Damien Pous to avoid a
@@ -446,6 +444,12 @@ Proof.
   constructor. red in H. step. econstructor; eauto.
 Qed.
 
+#[global] Instance equ_br2 {E B R} `{B2 -< B} :
+  Proper (equ eq ==> equ eq ==> equ eq) (@br2 E B R _).
+Proof.
+  intros t t' Ht u u' Hu. unfold br2. step. constructor. intros []; auto.
+Qed.
+
 #[global] Instance observing_sub_equ E B R :
   subrelation (@observing E B R R eq) (equ eq).
 Proof.
@@ -471,7 +475,7 @@ Qed.
 Proof.
   unfold Proper, respectful, flip, impl. cbn. unfold impl.
   intros R R'.
-  coinduction RR CH. intros.
+  coinduction RR CH. intros H a a0 H0.
   do 3 red. cbn. step in H0.
   destruct (observe a), (observe a0); try now inv H0; eauto.
   - dependent destruction H0. constructor.
@@ -514,7 +518,7 @@ Lemma equ_trans {E B X Y Z R R'} :
   forall (t : ctree E B X) (u : ctree E B Y) (v : ctree E B Z),
   equ R t u -> equ R' u v -> equ (hsquare R R') t v.
 Proof.
-  coinduction RR CH. intros.
+  coinduction RR CH. intros t u v H H0.
   step in H. step in H0.
   do 3 red. cbn.
   destruct (observe t), (observe u); (try now inv H); destruct (observe v); try now inv H0; eauto.
@@ -671,68 +675,99 @@ associated enhancing function.
 (*|
 Definition of the enhancing function
 |*)
-Variant equ_clos_body {E F C D X1 X2} (R : rel (ctree E C X1) (ctree F D X2)) : (rel (ctree E C X1) (ctree F D X2)) :=
-  | Equ_clos : forall t t' u' u
-                 (Equt : t ≅ t')
-                 (HR : R t' u')
-                 (Equu : u' ≅ u),
-      equ_clos_body R t u.
+(* Variant equ_clos_body {E F C D X1 X2} (R : rel (ctree E C X1) (ctree F D X2)) : (rel (ctree E C X1) (ctree F D X2)) := *)
+(*   | Equ_clos : forall t t' u' u *)
+(*                  (Equt : t ≅ t') *)
+(*                  (HR : R t' u') *)
+(*                  (Equu : u' ≅ u), *)
+(*       equ_clos_body R t u. *)
 
-Program Definition equ_clos {E F C D X1 X2} : mon (rel (ctree E C X1) (ctree F D X2)) :=
-  {| body := @equ_clos_body E F C D X1 X2 |}.
-Next Obligation.
-  intros * ?? LE t u EQ; inv EQ.
-  econstructor; eauto.
-  apply LE; auto.
-Qed.
+(* Program Definition equ_clos {E F C D X1 X2} : mon (rel (ctree E C X1) (ctree F D X2)) := *)
+(*   {| body := @equ_clos_body E F C D X1 X2 |}. *)
+(* Next Obligation. *)
+(*   intros * ?? LE t u EQ; inv EQ. *)
+(*   econstructor; eauto. *)
+(*   apply LE; auto. *)
+(* Qed. *)
 
 (*|
 Sufficient condition to prove compatibility only over the simulation
 |*)
-Lemma equ_clos_sym {E C X} : compat converse (@equ_clos E E C C X X).
-Proof.
-  intros R t u EQ; inv EQ.
-  apply Equ_clos with u' t'; intuition.
-Qed.
+(* Lemma equ_clos_sym {E C X} : compat converse (@equ_clos E E C C X X). *)
+(* Proof. *)
+(*   intros R t u EQ; inv EQ. *)
+(*   apply Equ_clos with u' t'; intuition. *)
+(* Qed. *)
 
-Lemma equ_clos_equ {E C X L} {c: Chain (fequ L)}:
-  forall x y, @equ_clos E E C C X X (elem c) x y -> (elem c) x y.
-Proof.
-  apply tower.
-  - intros ? INC x y [x' y' x'' y'' EQ' EQ''] ??. red.
-    apply INC; auto.
-    econstructor; eauto.
-    apply leq_infx in H.
-    now apply H.
-  - clear; intros c IH ?? [].
-    step in Equt; step in Equu; cbn in *.
-    inv Equt; rewrite <- H in HR; clear H H0 t t'.
-    all:inv HR; rewrite <- H in Equu.
-    all:try now inv Equu; eauto.
-    inv Equu; constructor; apply IH; econstructor; eauto.
-    inv Equu; constructor; apply IH; econstructor; eauto.
-    dependent induction H1; dependent induction H2. inv Equu.
-    dependent induction H2; dependent induction H3.
-    econstructor; intros. apply IH; econstructor; eauto.
-    dependent induction H1; dependent induction H2. inv Equu.
-    dependent induction H2; dependent induction H3.
-    econstructor; intros. apply IH; econstructor; eauto.
-Qed.
+(* Lemma equ_clos_equ {E C X L} {c: Chain (fequ L)}: *)
+(*   forall x y, @equ_clos E E C C X X (elem c) x y -> (elem c) x y. *)
+(* Proof. *)
+(*   apply tower. *)
+(*   - intros ? INC x y [x' y' x'' y'' EQ' EQ''] ??. red. *)
+(*     apply INC; auto. *)
+(*     econstructor; eauto. *)
+(*     apply leq_infx in H. *)
+(*     now apply H. *)
+(*   - clear; intros c IH ?? []. *)
+(*     step in Equt; step in Equu; cbn in *. *)
+(*     inv Equt; rewrite <- H in HR; clear H H0 t t'. *)
+(*     all:inv HR; rewrite <- H in Equu. *)
+(*     all:try now inv Equu; eauto. *)
+(*     inv Equu; constructor; apply IH; econstructor; eauto. *)
+(*     inv Equu; constructor; apply IH; econstructor; eauto. *)
+(*     dependent induction H1; dependent induction H2. inv Equu. *)
+(*     dependent induction H2; dependent induction H3. *)
+(*     econstructor; intros. apply IH; econstructor; eauto. *)
+(*     dependent induction H1; dependent induction H2. inv Equu. *)
+(*     dependent induction H2; dependent induction H3. *)
+(*     econstructor; intros. apply IH; econstructor; eauto. *)
+(* Qed. *)
 
 #[global] Instance equ_eq_equ_goal_gen {E C R L} (r : Chain (@fequ E C R R L)) :
-  Proper (equ eq ==> equ eq ==> flip impl)
-	  (elem r).
+  Proper (equ eq ==> equ eq ==> flip impl) (elem r).
 Proof.
-  repeat intro.
-  apply equ_clos_equ; econstructor; eauto; now symmetry.
+  apply tower.
+  - intros ? INC x y EQ x' y' EQ' ???. red.
+    eapply INC; eauto.
+    apply leq_infx in H0.
+    now apply H0.
+  - clear; intros c IH ?? EQ ?? EQ' Equt.
+    step in EQ; step in EQ'; cbn in *.
+    inv EQ; rewrite <- H in Equt; clear H H0 x y.
+    all: inv Equt; rewrite <- H in EQ'.
+    all:try now inv EQ'; eauto.
+    inv EQ'; constructor; eapply IH; eauto.
+    inv EQ'; constructor; eapply IH; eauto.
+    dependent induction H1; dependent induction H2. inv EQ'.
+    dependent induction H3; dependent induction H4.
+    econstructor; intros. eapply IH; eauto.
+    dependent induction H1; dependent induction H2. inv EQ'.
+    dependent induction H3; dependent induction H4.
+    econstructor; intros. eapply IH; eauto.
 Qed.
 
 #[global] Instance equ_eq_equ_hyp_gen {E C R L} (r : Chain (@fequ E C R R L)) :
   Proper (equ eq ==> equ eq ==> impl)
 	  (elem r).
 Proof.
-  repeat intro.
-  apply equ_clos_equ; econstructor; [| eassumption |]; eauto; now symmetry.
+  apply tower.
+  - intros ? INC x y EQ x' y' EQ' ???. red.
+    eapply INC; eauto.
+    apply leq_infx in H0.
+    now apply H0.
+  - clear; intros c IH ?? EQ ?? EQ' Equt.
+    step in EQ; step in EQ'; cbn in *.
+    inv EQ; rewrite <- H0 in Equt; clear H H0 x y.
+    all: inv Equt; rewrite <- H in EQ'.
+    all:try now inv EQ'; eauto.
+    inv EQ'; constructor; eapply IH; eauto.
+    inv EQ'; constructor; eapply IH; eauto.
+    dependent induction H1; dependent induction H2. inv EQ'.
+    dependent induction H3; dependent induction H4.
+    econstructor; intros. eapply IH; eauto.
+    dependent induction H1; dependent induction H2. inv EQ'.
+    dependent induction H3; dependent induction H4.
+    econstructor; intros. eapply IH; eauto.
 Qed.
 
 Lemma equ_clo_bind_gen_eq (E B: Type -> Type) (X Y1 Y2 : Type)
@@ -810,7 +845,7 @@ Proof.
   exact (ctree_eta spin).
 Qed.
 
-Notation bind_ t k :=
+Abbreviation bind_ t k :=
   match observe t with
   | RetF r => k%function r
   | StuckF => Stuck
@@ -826,7 +861,7 @@ Proof.
 	now step.
 Qed.
 
-Notation iter_ step i :=
+Abbreviation iter_ step i :=
   (lr <- step%function i;;
    match lr with
    | inl l => Guard (iter step l)
@@ -1101,7 +1136,21 @@ Proof.
   rewrite bind_step; reflexivity.
 Qed.
 
-Notation "▷ e" := (subevent _ e) (at level 0, only printing).
+Lemma map_stuck {E B X Y} (f : X -> Y) :
+    @CTree.map E B _ _ f Stuck ≅ Stuck.
+Proof.
+  intros. unfold CTree.map.
+  apply bind_stuck.
+Qed.
+
+Lemma map_br {E B X Y Z} (e : B Z) k (f : X -> Y) :
+    @CTree.map E B _ _ f (Br e k) ≅ Br e (fun x => CTree.map f (k x)).
+Proof.
+  intros. unfold CTree.map.
+  apply bind_br.
+Qed.
+
+Notation "▷ e" := (subevent _ e) (at level 1, e at level 0, only printing).
 
 (*|
 Convenience: all child-less invisible brs can be proved [equ], no need to work w.r.t. a bisim

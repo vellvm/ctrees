@@ -4,99 +4,75 @@
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
     flake-utils.url = "github:numtide/flake-utils";
-    nix-filter.url = "github:numtide/nix-filter";
     coinduction-repo = {
-      url = "github:damien-pous/coinduction";
+      url = "github:damien-pous/coinduction/v1.22";
       flake = false;
     };
     relation-algebra-repo = {
-      url = "github:damien-pous/relation-algebra";
+      url = "github:damien-pous/relation-algebra/v1.9.2";
       flake = false;
     };
   };
 
-  outputs = { self, nixpkgs, flake-utils, nix-filter, coinduction-repo, relation-algebra-repo }:
+  outputs = { self, nixpkgs, flake-utils, coinduction-repo, relation-algebra-repo }:
     flake-utils.lib.eachDefaultSystem (system:
       let
         pkgs = import nixpkgs { inherit system; };
-        lib = pkgs.lib;
-        rocq = pkgs.rocq-core;
-        rocqPkgs = pkgs.rocqPackages_9_0;
-        coqPkgs = pkgs.coqPackages_9_0;
+        rocqPkgs = pkgs.rocqPackages_9_3;
+        rocq = rocqPkgs.rocq-core;
+        ocamlPkgs = rocq.ocamlPackages;
 
-        coinduction = rocqPkgs.callPackage
-          ( { rocq, stdenv }:
-            rocqPkgs.mkRocqDerivation {
-              owner = "damien-pous";
-              pname = "coinduction";
-              version = "coinduction:master";
-              src = coinduction-repo;
+        dune = ocamlPkgs.dune_3.overrideAttrs (_: rec {
+          version = "3.25.0";
+          src = pkgs.fetchurl {
+            url = "https://github.com/ocaml/dune/releases/download/${version}/dune-${version}.tbz";
+            hash = "sha256-HXBnefqEBXaaGuZn5LqvQiDth+ydi+nU/qDPdb15ATs=";
+          };
+        });
 
-              buildInputs =
-                with rocqPkgs;
-                with coqPkgs;
-                with rocq.ocamlPackages;
-                [ ocaml camlp5 rocq pkgs.coq dune_3 stdlib rocq-core findlib ];
-              propagatedBuildInputs =
-                with rocqPkgs;
-                with coqPkgs;
-                with rocq.ocamlPackages;
-                [ rocq ];
-            }) { inherit rocq; } ;
+        duneNativeBuildInputs = [ pkgs.which dune ocamlPkgs.ocaml ocamlPkgs.findlib ];
 
-        relation-algebra = rocqPkgs.callPackage
-          ( { rocq, stdenv }:
-            rocqPkgs.mkRocqDerivation {
-              owner = "damien-pous";
-              pname = "relation-algebra";
-              version = "relation-algebra:master";
-              src = relation-algebra-repo;
+        coinduction = rocqPkgs.mkRocqDerivation {
+          owner = "damien-pous";
+          pname = "coinduction";
+          version = "1.22";
+          src = coinduction-repo;
+          mlPlugin = true;
+          propagatedBuildInputs = [ rocqPkgs.stdlib ];
+        };
 
-              buildInputs =
-                with rocqPkgs;
-                with coqPkgs;
-                with rocq.ocamlPackages;
-                [ ocaml camlp5 rocq pkgs.coq dune_3 stdlib rocq-core findlib ];
-              propagatedBuildInputs =
-                with rocqPkgs;
-                with coqPkgs;
-                with rocq.ocamlPackages;
-                [ rocq ];
-            }) { inherit rocq; } ;
+        relation-algebra = rocqPkgs.mkRocqDerivation {
+          owner = "damien-pous";
+          pname = "relation-algebra";
+          version = "1.9.2";
+          src = relation-algebra-repo;
+          mlPlugin = true;
+          propagatedBuildInputs = [ rocqPkgs.stdlib ];
+        };
       in rec {
         packages = {
-          default =rocqPkgs.callPackage
-          ( { rocq, stdenv }:
-            rocqPkgs.mkRocqDerivation {
-              owner = "vellvm";
-              pname = "ctrees";
-              version = "ctrees:dev";
-              opam-name = "rocq-ctree";
-              useDune = true;
-              src = ./.;
-
-              buildInputs =
-                with rocqPkgs;
-                with coqPkgs;
-                with rocq.ocamlPackages;
-                [ ocaml camlp5 rocq pkgs.coq dune_3 ITree coinduction relation-algebra stdlib equations ExtLib zarith findlib ];
-              propagatedBuildInputs = [ rocq ];
-
-            }) { inherit rocq; };
+          inherit coinduction relation-algebra;
+          default = rocqPkgs.mkRocqDerivation {
+            owner = "vellvm";
+            pname = "ctrees";
+            version = "dev";
+            opam-name = "rocq-ctree";
+            useDune = true;
+            src = ./.;
+            overrideNativeBuildInputs = duneNativeBuildInputs;
+            propagatedBuildInputs = with rocqPkgs; [
+              stdlib equations coinduction relation-algebra
+            ];
+          };
         };
 
         defaultPackage = packages.default;
 
-        app.default = flake-utils.lib.mkApp { drv = packages.default; };
-
-        devShells = {
-          default = pkgs.mkShell {
-            inputsFrom = [ packages.default];
-            buildInputs = [ ];
-            shellHook = ''
-              unset COQPATH
-            '';
-          };
+        devShells.default = pkgs.mkShell {
+          inputsFrom = [ packages.default ];
+          shellHook = ''
+            unset COQPATH
+          '';
         };
 
         devShell = devShells.default;

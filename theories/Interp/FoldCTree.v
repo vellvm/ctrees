@@ -1,21 +1,11 @@
 (* begin hide *)
-Unset Universe Checking.
-
-From ExtLib Require Import
-     Structures.Functor
-     Structures.Monad.
-
-From ITree Require Import
-     Basics.Basics
-     Core.Subevent.
 
 From CTree Require Import
   CTree
   Eq
-  Eq.Epsilon
+  Eq.Main.Epsilon
   Eq.IterFacts
-  Eq.SSimAlt
-  Misc.Pure
+  Eq.Alt.SSim
   Fold.
 
 Import CTreeNotations.
@@ -44,7 +34,7 @@ Section FoldCTree.
       (* fold (fun T => Stuck: ctree F D T) (Step (Ret tt)) h g. *)
 
     (** Unfolding of [fold]. *)
-    Notation fold_ctree_ t :=
+    Abbreviation fold_ctree_ t :=
       (match observe t with
        | RetF r => Ret r
        | StuckF => Stuck
@@ -58,7 +48,7 @@ Section FoldCTree.
     Lemma unfold_fold_ctree (t: ctree E C X):
       fold_ctree t ≅ fold_ctree_ t.
     Proof.
-      unfold fold_ctree, fold, Basics.iter, MonadIter_ctree, mbr, MonadBr_ctree, CTree.branch.
+      unfold fold_ctree, fold, Iteration.iter, MonadIter_ctree, mbr, MonadBr_ctree, CTree.branch.
       rewrite unfold_iter.
       destruct (observe t); cbn.
       - now rewrite ?bind_ret_l.
@@ -96,51 +86,51 @@ Section FoldCTree.
       fold_ctree (Br c k) ≅ x <- g _ c;; Guard (fold_ctree (k x)).
     Proof. now rewrite unfold_fold_ctree. Qed.
 
-    #[global] Instance fold_ctree_equ :
-      Proper (equ eq ==> equ eq) (fold_ctree (T := X)).
+    #[global] Instance fold_ctree_equ {R} :
+      Proper (equ R ==> equ R) (fold_ctree (T := X)).
     Proof.
       cbn.
       coinduction r CIH.
       intros * EQ; step in EQ.
       rewrite 2 unfold_fold_ctree.
-      inv EQ; auto.
-      - constructor; eauto.
-      - constructor; eauto.
-        step; constructor; eauto.
-      - upto_bind_eq.
-        intros ?; constructor; auto.
-      - upto_bind_eq.
-        intros ?; constructor; auto.
+      inv EQ.
+      - constructor; auto.
+      - constructor; auto.
+      - constructor; auto.
+      - constructor; step; constructor; auto.
+      - upto_bind_eq; intros.
+        constructor; auto.
+      - upto_bind_eq; intros.
+        constructor; auto.
     Qed.
+
+  End With_Params.
+
+  Arguments fold_ctree {E F C D} h g [T].
+
+  (** [interp] and [refine] are folds: their unfolding lemmas and congruences
+      are those of [fold_ctree]. *)
+  Section InterpRefine.
+
+    Context {E F C D: Type -> Type} {X : Type}
+      {h : E ~> ctree F D} {g : C ~> ctree F D}.
 
     (** Unfolding of [interp]. *)
 
-    Notation interp_ h t :=
+    Abbreviation interp_ h t :=
       (match observe t with
        | RetF r => Ret r
        | StuckF => Stuck
        | GuardF t => Guard (interp h t)
        | StepF  t => Step  (Guard (interp h t))
-	     | VisF e k => bind (h _ e) (fun x => Guard (interp h (k x)))
-	     | BrF c k => bind (mbr c) (fun x => Guard (interp h (k x)))
-       end)%function.
+       | VisF e k => h _ e >>= fun x => Guard (interp h (k x))
+       | BrF c k => mbr c >>= fun x => Guard (interp h (k x))
+       end)%function (h in scope function_scope).
 
     (** Unfold lemma. *)
     Lemma unfold_interp `{C -< D} (t: ctree E C X):
       interp h t ≅ interp_ h t.
-    Proof.
-      unfold interp,fold, Basics.iter, MonadIter_ctree, mbr, MonadBr_ctree, CTree.branch.
-      rewrite unfold_iter.
-      destruct (observe t); cbn.
-      - now rewrite ?bind_ret_l.
-      - now rewrite bind_stuck.
-      - repeat setoid_rewrite bind_step.
-        step; constructor.
-        now rewrite ?bind_ret_l.
-      - now rewrite bind_ret_l.
-      - now rewrite bind_map, ?bind_ret_l.
-      - now rewrite bind_map.
-    Qed.
+    Proof. exact (unfold_fold_ctree (g := fun _ c => mbr c) t). Qed.
 
     Lemma interp_ret `{C -< D} (x: X):
       interp h (Ret x : ctree E C X) ≅ Ret x.
@@ -174,49 +164,23 @@ Section FoldCTree.
 
     #[global] Instance interp_equ `{C -< D} {R} :
       Proper (equ R ==> equ R) (interp (B := C) (M := ctree F D) h (T := X)).
-    Proof.
-      cbn.
-      coinduction r CIH.
-      intros * EQ; step in EQ.
-      rewrite 2 unfold_interp.
-      inv EQ.
-      - constructor; auto.
-      - constructor; auto.
-      - constructor; auto.
-      - constructor; step; constructor; auto.
-      - upto_bind_eq; intros.
-        constructor; eauto.
-      - upto_bind_eq; intros.
-        constructor; eauto.
-    Qed.
+    Proof. exact fold_ctree_equ. Qed.
 
     (** Unfolding of [refine]. *)
-    Notation refine_ g t :=
+    Abbreviation refine_ g t :=
       (match observe t with
        | RetF r => Ret r
        | StuckF => Stuck
        | GuardF t => Guard (refine g t)
        | StepF  t => Step  (Guard (refine g t))
-		   | VisF e k => bind (mtrigger e) (fun x => Guard (refine g (k x)))
-	     | BrF c k => bind (g _ c) (fun x => Guard (refine g (k x)))
-       end)%function.
+       | VisF e k => mtrigger e >>= fun x => Guard (refine g (k x))
+       | BrF c k => g _ c >>= fun x => Guard (refine g (k x))
+       end)%function (g in scope function_scope).
 
     (** Unfold lemma. *)
     Lemma unfold_refine `{E -< F} (t: ctree E C X):
       refine g t ≅ refine_ g t.
-    Proof.
-      unfold refine,fold, Basics.iter, MonadIter_ctree, mbr, MonadBr_ctree, CTree.branch.
-      rewrite unfold_iter.
-      destruct (observe t); cbn.
-      - now rewrite ?bind_ret_l.
-      - now rewrite bind_stuck.
-      - repeat setoid_rewrite bind_step.
-        step; constructor.
-        now rewrite ?bind_ret_l.
-      - now rewrite bind_ret_l.
-      - now rewrite bind_map, ?bind_ret_l.
-      - now rewrite bind_map.
-    Qed.
+    Proof. exact (unfold_fold_ctree (h := fun _ e => mtrigger e) t). Qed.
 
     Lemma refine_ret `{E -< F} (x: X):
       refine g (Ret x : ctree E C X) ≅ Ret x.
@@ -227,10 +191,10 @@ Section FoldCTree.
     Proof. now rewrite unfold_refine. Qed.
 
     Lemma refine_trigger `{E -< F} (e: E X) :
-        refine g (trigger e : ctree E C X) ~ (trigger e : ctree F D X).
+        refine g (trigger e : ctree E C X) ≃ (trigger e : ctree F D X).
     Proof.
       rewrite unfold_refine; cbn.
-      setoid_rewrite sb_guard.
+      setoid_rewrite sbisim_guard.
       setoid_rewrite refine_ret.
       now rewrite bind_ret_r.
     Qed.
@@ -247,24 +211,11 @@ Section FoldCTree.
       refine g (Br c k) ≅ x <- g _ c;; Guard (refine g (k x)).
     Proof. now rewrite unfold_refine. Qed.
 
-    #[global] Instance refine_equ `{E -< F} :
-      Proper (equ eq ==> equ eq) (refine (E := E) (M := ctree F _) g (T := X)).
-    Proof.
-      cbn.
-      coinduction r CIH.
-      intros * EQ; step in EQ.
-      rewrite 2 unfold_refine.
-      inv EQ; try constructor; auto.
-      - step; constructor; auto.
-      - upto_bind_eq.
-        intros ?; constructor; auto.
-      - upto_bind_eq.
-        intros ?; constructor; auto.
-    Qed.
+    #[global] Instance refine_equ `{E -< F} {R} :
+      Proper (equ R ==> equ R) (refine (E := E) (M := ctree F _) g (T := X)).
+    Proof. exact fold_ctree_equ. Qed.
 
-  End With_Params.
-
-  Arguments fold_ctree {E F C D} h g [T].
+  End InterpRefine.
 
   Section FoldBind.
 
@@ -314,40 +265,33 @@ Section FoldCTree.
 End FoldCTree.
 
 (*|
-Counter-example showing that interp does not preserve sbisim in the general case.
+[interp] preserves sbisim for every handler: see [interp_sbisim_eq] in [FoldStateT.v],
+which reuses the proof for [interp_state].
+However, [refine] does not preserve sbisim in the general case.
 |*)
 
 Module CounterExample.
 
-  Inductive VoidE : Type -> Type :=
-  | voidE : VoidE void.
+  #[local] Definition t1 := Ret 1%nat : ctree void1 B2 nat.
+  #[local] Definition t2 := br2 (Ret 1%nat) (Ret 1%nat) : ctree void1 B2 nat.
 
-  (* Notation B012 := (B01 +' B2). *)
-  #[local] Definition t1 := Ret 1 : ctree VoidE B2 nat.
-  #[local] Definition t2 := br2 (Ret 1) (x <- trigger voidE;; match x : void with end) : ctree VoidE B2 nat.
-
-  Goal t1 ~ t2.
+  Goal t1 ≃ t2.
   Proof.
-    unfold t1, t2.
-    rewrite br2_commut.
-    rewrite br2_is_stuck. reflexivity.
-    red. intros. intro. inv_trans.  destruct x.
+    unfold t1, t2. now rewrite br2_idem.
   Qed.
 
-  #[local] Definition h : VoidE ~> ctree VoidE B2.
+  #[local] Definition g : B2 ~> ctree void1 B2.
   Proof.
-    intros. destruct X. exact (Step Stuck).
+    intros X c. destruct c. exact (Step (Ret true)).
   Defined.
 
-  Example interpE_sbsisim_counterexample : ~ (interp h t1 ~ interp h t2).
+  Example refine_sbisim_counterexample : ~ (refine g t1 ≃ refine g t2).
   Proof.
-    red. intros. unfold t2 in H.
-    playR in H.
-    rewrite unfold_interp. cbn. setoid_rewrite bind_br.
-    eapply trans_br with (x := false).
-    2: { rewrite bind_ret_l. reflexivity. }
-    apply trans_guard. setoid_rewrite unfold_interp. cbn. rewrite bind_step. etrans.
-    rewrite unfold_interp in TR. unfold t1, h in TR. cbn in TR. inv_trans.
+    intros H. unfold sbisimT in H. step in H. destruct H as [Hf _].
+    edestruct Hf as (l' & u' & TR & _ & EQL).
+    { unfold t1. rewrite refine_ret. etrans. }
+    simpL. unfold t2 in TR.
+    rewrite unfold_refine in TR. cbn in TR. rewrite bind_step in TR. inv_trans.
   Qed.
 
 End CounterExample.
@@ -407,7 +351,7 @@ Lemma trans_val_interp {E F B X}
   trans (val v) (interp h t) Stuck.
 Proof.
   intros.
-  apply trans_val_epsilon in H as []. subs.
+  apply trans_val_epsilon in H.
   eapply epsilon_interp in H.
   eapply epsilon_trans; [apply H |].
   rewrite interp_ret. etrans.
@@ -427,38 +371,56 @@ Proof.
   etrans.
 Qed.
 
-Lemma trans_obs_interp_step {E F B X Y}
+Lemma trans_ask_interp {E F B X Y}
   (h : E ~> ctree F B) :
-  forall (t u : ctree E B X) u' (e : E Y) x l,
-  trans (obs e x) t u ->
-  trans l (h _ e) u' ->
-  ~ is_val l ->
-  epsilon_det u' (Ret x) ->
-  trans l (interp h t) (u';; Guard (interp h u)).
+  forall (t : ctree E B X) (k : Y -> ctree E B X) (e : E Y),
+  trans (ask e) t (β e k) ->
+  epsilon (interp h t) (x <- h _ e;; Guard (interp h (k x))).
 Proof.
-  intros.
-  apply trans_obs_epsilon in H as (? & ? & ?).
-  setoid_rewrite H3. clear H3.
-  apply epsilon_interp with (h := h) in H.
-  rewrite interp_vis in H.
-  eapply epsilon_trans. apply H.
-  epose proof (epsilon_det_bind_ret_l_equ u' (fun x => Guard (interp h (x0 x))) x H2).
-  rewrite <- H3; auto.
-  apply trans_bind_l; auto.
-Qed.
-
-Lemma trans_obs_interp_pure {E F B X Y}
-  (h : E ~> ctree F B) :
-  forall (t u : ctree E B X) (e : E Y) x,
-  trans (obs e x) t u ->
-  trans (val x) (h _ e) Stuck ->
-  epsilon (interp h t) (Guard (interp h u)).
-Proof.
-  intros t u e x TR TRh.
-  apply trans_obs_epsilon in TR as (k & EPS & ?). subs.
+  intros t k e TR.
+  apply trans_ask_epsilon in TR as (k' & EPS & EQ).
   apply epsilon_interp with (h := h) in EPS.
   rewrite interp_vis in EPS.
-  apply trans_val_epsilon in TRh as [EPSh _].
+  dependent destruction EQ.
+  setoid_rewrite EQ. exact EPS.
+Qed.
+
+Lemma trans_ask_interp_pure {E F B X Y}
+  (h : E ~> ctree F B) :
+  forall (t : ctree E B X) (k : Y -> ctree E B X) (e : E Y) (x : Y),
+  trans (ask e) t (β e k) ->
+  trans (val x) (h _ e) Stuck ->
+  epsilon (interp h t) (Guard (interp h (k x))).
+Proof.
+  intros t k e x TR TRh.
+  apply trans_ask_interp with (h := h) in TR.
+  apply trans_val_epsilon in TRh as EPSh.
   eapply epsilon_bind_ret in EPSh.
-  apply (epsilon_transitive _ _ _ EPS EPSh).
+  apply (epsilon_transitive _ _ _ TR EPSh).
+Qed.
+
+Lemma trans_ask_interp_τ {E F B X Y}
+  (h : E ~> ctree F B) :
+  forall (t : ctree E B X) (k : Y -> ctree E B X) (e : E Y) (u' : ctree F B Y),
+  trans (ask e) t (β e k) ->
+  trans τ (h _ e) u' ->
+  trans τ (interp h t) (x <- u';; Guard (interp h (k x))).
+Proof.
+  intros t k e u' TR TRh.
+  apply trans_ask_interp with (h := h) in TR.
+  eapply epsilon_trans; [apply TR |].
+  now apply trans_bind_l_τ.
+Qed.
+
+Lemma trans_ask_interp_ask {E F B X Y Z}
+  (h : E ~> ctree F B) :
+  forall (t : ctree E B X) (k : Y -> ctree E B X) (e : E Y) (f : F Z) (g : Z -> ctree F B Y),
+  trans (ask e) t (β e k) ->
+  trans (ask f) (h _ e) (β f g) ->
+  trans (ask f) (interp h t) (β f (fun z => x <- g z;; Guard (interp h (k x)))).
+Proof.
+  intros t k e f g TR TRh.
+  apply trans_ask_interp with (h := h) in TR.
+  eapply epsilon_trans; [apply TR |].
+  now apply trans_bind_l_ask.
 Qed.
