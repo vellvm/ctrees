@@ -439,26 +439,12 @@ Lemma interp_stepping_lift {E F B C X} `{HasB : B -< C}
   interp (stepping1 h) t
     ≅ CTree.map (fun '(st, x) => x) (interp_state (stepping (lift_handler h)) t tt).
 Proof.
-  revert t. coinduction R CH. intros.
-  rewrite (ctree_eta t). destruct (observe t) eqn:?.
-  - rewrite interp_ret, interp_state_ret. rewrite map_ret. reflexivity.
-  - rewrite interp_stuck, interp_state_stuck. now rewrite map_stuck.
-  - rewrite interp_step, interp_state_step, map_step, map_guard.
-    constructor; step; constructor; auto.
-  - rewrite interp_guard, interp_state_guard, ?map_guard.
-    constructor; auto.
-  - rewrite interp_vis, interp_state_vis.
-    cbn. unfold stepping1, stepping, lift_handler.
-    rewrite map_bind, !bind_bind, bind_map.
-    upto_bind_eq; intros ?.
-    rewrite !bind_step, !bind_ret_l, map_guard.
-    constructor. step. constructor. apply CH.
-  - rewrite interp_br, interp_state_br.
-    cbn. rewrite bind_branch, map_bind, bind_branch.
-    constructor. intros.
-    rewrite map_guard.
-    step. constructor.
-    apply CH.
+  rewrite interp_lift_handler. unfold CTree.map.
+  apply equ_clo_bind with (S := eq); [| intros ? ? <-; reflexivity].
+  apply fold_state_equ with (R := eq); [congruence | | reflexivity..].
+  intros Z e s. unfold lift_handler, stepping1, stepping, CTree.map.
+  rewrite !bind_bind. upto_bind_eq; intros ?.
+  now rewrite bind_step, !bind_ret_l.
 Qed.
 
 Section Mono1.
